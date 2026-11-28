@@ -823,8 +823,11 @@ function SettingsView({
               )}
             </div>
             <p className="section-caption">
-              Gmail modify permission also allows reading, composing, sending,
-              and changing mailbox labels. MailShield uses it only for its
+              Gmail is connected with header-only access (gmail.metadata):
+              MailShield cannot read message bodies. The optional permission
+              upgrade (gmail.modify) is only needed for warning labels, and
+              Google&apos;s modify scope also allows reading, composing,
+              sending, and changing mail. MailShield uses it only for its
               warning labels. Provisional risk thresholds are 40–69 for medium
               and 70–100 for high. Push delivery and AI analysis can be delayed.
               If Gmail history expires, recovery checks only the latest 50 inbox
@@ -894,10 +897,14 @@ function SettingsView({
             </div>
             <p>
               When enabled, every newly imported or uploaded message is queued
-              automatically. Analysis sends that message&apos;s safe text,
-              relevant headers, URL metadata, attachment metadata, and
-              deterministic findings. Tokens, session data, unrelated messages,
-              raw HTML, and attachment bodies are excluded.
+              automatically. Gmail messages are analyzed from their headers only
+              (sender, reply-to, subject, and authentication results);
+              MailShield never fetches their bodies. A deep check reads one
+              message in full only after you agree and press Allow, and the
+              content is discarded after analysis. Uploaded EML files are
+              analyzed from their safe text, URL metadata, and attachment
+              metadata. Tokens, session data, unrelated messages, raw HTML, and
+              attachment bodies are always excluded.
             </p>
             <form
               className="settings-form"

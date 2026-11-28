@@ -76,16 +76,25 @@ class ResponsesAnalysisProvider implements AnalysisProvider {
   }
 
   async analyze(email: AnalysisEmail, deterministic: DeterministicResult) {
+    const headersOnly = email.contentScope === "HEADERS_ONLY";
     const input = JSON.stringify({
-      email: {
-        sender: email.sender,
-        replyTo: email.replyTo,
-        subject: email.subject,
-        body: email.body,
-        links: email.links,
-        attachments: email.attachments,
-        selectedHeaders: email.headers,
-      },
+      contentScope: email.contentScope || "FULL",
+      email: headersOnly
+        ? {
+            sender: email.sender,
+            replyTo: email.replyTo,
+            subject: email.subject,
+            selectedHeaders: email.headers,
+          }
+        : {
+            sender: email.sender,
+            replyTo: email.replyTo,
+            subject: email.subject,
+            body: email.body,
+            links: email.links,
+            attachments: email.attachments,
+            selectedHeaders: email.headers,
+          },
       deterministicChecks: deterministic,
     });
 

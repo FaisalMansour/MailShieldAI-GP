@@ -4,9 +4,16 @@
 
 Phase 4 adds an optional Gmail inbox watch through one shared Google Cloud Pub/Sub topic and one authenticated push subscription. A notification starts bounded Gmail history synchronization, the existing analysis pipeline, Gmail warning-label reconciliation, and an in-app report notification for medium/high reports. Delivery and AI analysis may be delayed. **Sync now** remains available even when monitoring is off. The separate fictional `/demo` does not use Gmail.
 
+### Privacy model: headers by default, deep check on request
+
+- **Default (header-only):** Gmail is connected with `gmail.metadata`. Sync and monitoring fetch messages with `format=metadata`, so MailShield receives only headers (sender, reply-to, subject, authentication results, Message-ID, reply headers). Message bodies, links, and attachments are never fetched, stored, or sent to the AI provider.
+- **Deep check (opt-in, per email):** on a stored Gmail email the user ticks an agreement and presses **Allow and run deep check**. Google then asks for one-time `gmail.readonly` access with `access_type=online` (no refresh token) and `include_granted_scopes=false` (kept separate from the monitoring grant). MailShield reads that one message, analyzes it in memory, saves only the report, and discards the body and the token. The token is never stored and expires on its own; it is not revoked because Google's revoke endpoint can remove the app's whole grant, including header-only monitoring.
+- Reports record `analysisScope` (`HEADERS_ONLY`, `DEEP_CHECK`, or `FULL`) and the deep-check consent time.
+- Connections created before this change still hold `gmail.readonly`. Ask those users to disconnect and reconnect to move to header-only access.
+
 ### Google Cloud and OAuth setup
 
-1. Enable the Gmail API and Pub/Sub API in the OAuth client's project. Declare `gmail.readonly` and `gmail.modify` on the OAuth consent screen. Existing users can keep read-only scanning and reports if they decline the separate **Upgrade Gmail permission** action. `gmail.modify` is required to change labels on individual messages; Google's scope also permits reading, composing, sending, and changing mail. This app only calls read, watch, label creation, and message label modification methods. It never calls send, trash, delete, archive, or spam methods. These Gmail scopes are **restricted** and a public deployment may require OAuth verification and a security assessment for server-side restricted data; use authorized test users for the university demo. [Gmail scope reference](https://developers.google.com/workspace/gmail/api/auth/scopes), [message modify reference](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/modify).
+1. Enable the Gmail API and Pub/Sub API in the OAuth client's project. Declare `gmail.metadata`, `gmail.readonly`, and `gmail.modify` on the OAuth consent screen. Gmail connects with header-only `gmail.metadata` by default; `gmail.readonly` is requested only for a one-time, user-approved deep check of a single email (see **Privacy model** below). Existing users can keep read-only scanning and reports if they decline the separate **Upgrade Gmail permission** action. `gmail.modify` is required to change labels on individual messages; Google's scope also permits reading, composing, sending, and changing mail. This app only calls read, watch, label creation, and message label modification methods. It never calls send, trash, delete, archive, or spam methods. These Gmail scopes are **restricted** and a public deployment may require OAuth verification and a security assessment for server-side restricted data; use authorized test users for the university demo. [Gmail scope reference](https://developers.google.com/workspace/gmail/api/auth/scopes), [message modify reference](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/modify).
 2. Create **one** Pub/Sub topic, for example `projects/PROJECT_ID/topics/mailshield-gmail`. Grant `roles/pubsub.publisher` on this topic to `gmail-api-push@system.gserviceaccount.com`. Do not make a topic or subscription per user. [Gmail push guide](https://developers.google.com/workspace/gmail/api/guides/push).
 3. Create a user-managed service account for push identity. Create **one** push subscription on the topic with endpoint `https://YOUR_HOST/api/gmail/pubsub`, authentication enabled with that service account, and audience set to the exact same endpoint URL. The Pub/Sub service agent `service-PROJECT_NUMBER@gcp-sa-pubsub.iam.gserviceaccount.com` needs `roles/iam.serviceAccountTokenCreator` on the push service account. The administrator configuring the subscription needs permission to act as that account. [Authenticated push setup](https://cloud.google.com/pubsub/docs/authenticate-push-subscriptions).
 4. Set `GMAIL_PUBSUB_TOPIC`, `GMAIL_PUBSUB_SUBSCRIPTION`, `GMAIL_PUBSUB_ENDPOINT`, `GMAIL_PUBSUB_AUDIENCE`, and `GMAIL_PUBSUB_SERVICE_ACCOUNT` in the server environment. The topic and subscription must be fully qualified names. The endpoint and audience must match exactly and use HTTPS. Set a separate random `MONITORING_CRON_SECRET` of at least 32 characters. Never expose these values to the browser or store credentials in PostgreSQL.
@@ -45,7 +52,7 @@ The fictional Phase 1 demo remains at `/demo` and never mixes with private works
 
 - Node.js 20.9 or newer
 - PostgreSQL 15 or newer
-- A Google Cloud OAuth web client for sign-in, Gmail read access, and an optional Gmail modify upgrade for labels
+- A Google Cloud OAuth web client for sign-in, header-only Gmail access (`gmail.metadata`), one-time deep-check read access (`gmail.readonly`), and an optional Gmail modify upgrade for labels
 - A DeepSeek or OpenAI API key only if real AI analysis is desired
 
 ```powershell
@@ -70,7 +77,7 @@ Use the second value for `TOKEN_ENCRYPTION_KEY`. Use a separate random value for
 
 1. Enable the Gmail API.
 2. Configure an External OAuth consent screen in Testing for a university demo and add each account under Test users.
-3. Declare `openid`, `email`, `profile`, `https://www.googleapis.com/auth/gmail.readonly`, and `https://www.googleapis.com/auth/gmail.modify`. The app requests modify only during the explicit upgrade.
+3. Declare `openid`, `email`, `profile`, `https://www.googleapis.com/auth/gmail.metadata`, `https://www.googleapis.com/auth/gmail.readonly`, and `https://www.googleapis.com/auth/gmail.modify`. The app requests modify only during the explicit upgrade.
 4. Create a Web application OAuth client.
 5. Add these exact redirect URIs:
 

@@ -207,6 +207,8 @@ model StoredEmail {
   recipients        Json
   subject           String?
   receivedAt        DateTime?
+  /// "HEADERS_ONLY" for Gmail header monitoring (body never fetched); "FULL" for EML uploads and legacy rows.
+  contentScope      String                @default("FULL")
   plainTextBody     String
   extractedLinks    Json
   selectedHeaders   Json
@@ -265,6 +267,9 @@ model AnalysisReport {
   limitations               Json
   humanReviewRecommended    Boolean                @default(false)
   bodyTruncated             Boolean                @default(false)
+  /// "HEADERS_ONLY", "DEEP_CHECK" (full message read once with user consent, then discarded), or "FULL".
+  analysisScope             String                 @default("FULL")
+  deepCheckConsentAt        DateTime?
   checkVersion              String
   promptVersion             String
   scoringVersion            String

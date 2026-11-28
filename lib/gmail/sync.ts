@@ -4,7 +4,7 @@ import type { gmail_v1 } from "googleapis";
 import { prisma } from "../db";
 import { assertOwner } from "../authorization";
 import { gmailFor } from "./client";
-import { parseGmailMessage } from "./parser";
+import { METADATA_HEADERS, parseGmailMetadata } from "./parser";
 import { uniqueMessageIds } from "./sync-core";
 import { addedMessageIds } from "./monitor-core";
 export { cursorAfterPage, uniqueMessageIds } from "./sync-core";
@@ -35,9 +35,9 @@ async function persistMessage(
   connectionId: string,
   message: gmail_v1.Schema$Message,
 ) {
-  let parsed: ReturnType<typeof parseGmailMessage>;
+  let parsed: ReturnType<typeof parseGmailMetadata>;
   try {
-    parsed = parseGmailMessage(message);
+    parsed = parseGmailMetadata(message);
   } catch {
     throw new Error("EMAIL_PARSE_FAILED");
   }
@@ -61,6 +61,7 @@ async function persistMessage(
         recipients: parsed.recipients as Prisma.InputJsonValue,
         subject: parsed.subject,
         receivedAt: parsed.receivedAt,
+        contentScope: "HEADERS_ONLY",
         plainTextBody: parsed.plainTextBody,
         extractedLinks: parsed.extractedLinks,
         selectedHeaders: parsed.selectedHeaders,
@@ -78,6 +79,18 @@ async function persistMessage(
   } catch {
     throw new Error("DATABASE_WRITE_FAILED");
   }
+}
+/**
+ * Header-only fetch. Works with the gmail.metadata scope and never returns the
+ * message body, links, or attachments.
+ */
+function fetchHeaders(gmail: gmail_v1.Gmail, id: string) {
+  return gmail.users.messages.get({
+    userId: "me",
+    id,
+    format: "metadata",
+    metadataHeaders: METADATA_HEADERS,
+  });
 }
 async function locked<T>(
   userId: string,
@@ -143,7 +156,7 @@ async function recordSyncError(id: string, error: unknown) {
         lastErrorMessage: reconnect
           ? "Gmail access expired or was revoked. Reconnect Gmail."
           : permission
-            ? "Google denied the required Gmail read permission. Reconnect Gmail and approve read-only access."
+            ? "Google denied the required Gmail permission. Reconnect Gmail and approve header-only access."
             : rate
               ? "Google temporarily rate-limited this mailbox. Try again later."
               : parsing
@@ -183,12 +196,8 @@ export async function importLatest20(userId: string): Promise<SyncResult> {
         duplicate++;
         continue;
       }
-      const full = await gmail.users.messages.get({
-        userId: "me",
-        id,
-        format: "full",
-      });
-      await persistMessage(userId, connection.id, full.data);
+      const fetched = await fetchHeaders(gmail, id);
+      await persistMessage(userId, connection.id, fetched.data);
       imported++;
     }
     await prisma.gmailConnection.update({
@@ -232,12 +241,8 @@ async function recoverySync(
       duplicate++;
       continue;
     }
-    const full = await gmail.users.messages.get({
-      userId: "me",
-      id,
-      format: "full",
-    });
-    await persistMessage(userId, connection.id, full.data);
+    const fetched = await fetchHeaders(gmail, id);
+    await persistMessage(userId, connection.id, fetched.data);
     imported++;
   }
   const profile = await gmail.users.getProfile({ userId: "me" });
@@ -304,13 +309,9 @@ export async function syncNewMail(userId: string): Promise<SyncResult> {
         duplicate++;
         continue;
       }
-      const full = await gmail.users.messages.get({
-        userId: "me",
-        id,
-        format: "full",
-      });
-      if (!(full.data.labelIds || []).includes("INBOX")) continue;
-      await persistMessage(userId, connection.id, full.data);
+      const fetched = await fetchHeaders(gmail, id);
+      if (!(fetched.data.labelIds || []).includes("INBOX")) continue;
+      await persistMessage(userId, connection.id, fetched.data);
       imported++;
     }
     const hasMore = remaining.length > 0 || Boolean(pageToken);

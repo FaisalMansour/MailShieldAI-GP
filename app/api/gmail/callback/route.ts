@@ -12,6 +12,7 @@ import {
   readOAuthCookie,
 } from "@/lib/gmail/oauth";
 import { appOrigin } from "@/lib/server-env";
+import { runDeepCheck } from "@/lib/gmail/deep-check";
 
 function done(notice: string) {
   const response = NextResponse.redirect(
@@ -20,19 +21,71 @@ function done(notice: string) {
   response.cookies.delete(OAUTH_COOKIE);
   return response;
 }
+function deepCheckDone(emailId: string, notice: string) {
+  const response = NextResponse.redirect(
+    new URL(
+      `/emails/${encodeURIComponent(emailId)}?notice=${notice}`,
+      appOrigin(),
+    ),
+  );
+  response.cookies.delete(OAUTH_COOKIE);
+  return response;
+}
+const DEEP_CHECK_ERRORS = new Set([
+  "MAILBOX_MISMATCH",
+  "DEEP_CHECK_SCOPE_CONFLICT",
+  "GMAIL_SCOPE_NOT_GRANTED",
+  "ANALYSIS_CONSENT_REQUIRED",
+  "AI_NOT_CONFIGURED",
+  "DAILY_ANALYSIS_LIMIT_REACHED",
+  "ANALYSIS_ALREADY_RUNNING",
+  "GMAIL_NOT_CONNECTED",
+]);
 export async function GET(request: Request) {
   const session = await auth();
   if (!session?.user.id) return done("sign-in-required");
   const url = new URL(request.url);
   const state = url.searchParams.get("state");
   const code = url.searchParams.get("code");
-  if (url.searchParams.get("error")) return done("gmail-consent-denied");
-  if (!state || !code) return done("gmail-oauth-invalid");
+  let pending: ReturnType<typeof readOAuthCookie> | null = null;
   try {
-    const pending = readOAuthCookie(
-      (await cookies()).get(OAUTH_COOKIE)?.value,
-      state,
-    );
+    if (state)
+      pending = readOAuthCookie(
+        (await cookies()).get(OAUTH_COOKIE)?.value,
+        state,
+      );
+  } catch {
+    pending = null;
+  }
+  const deepCheck =
+    pending?.userId === session.user.id ? pending.deepCheck : undefined;
+  if (url.searchParams.get("error"))
+    return deepCheck
+      ? deepCheckDone(deepCheck.emailId, "deep-check-denied")
+      : done("gmail-consent-denied");
+  if (!state || !code || !pending) return done("gmail-oauth-invalid");
+  if (deepCheck) {
+    try {
+      await runDeepCheck({
+        userId: session.user.id,
+        signedInEmail: session.user.email,
+        emailId: deepCheck.emailId,
+        consentAt: new Date(deepCheck.consentAt),
+        code,
+        verifier: pending.verifier,
+      });
+      return deepCheckDone(deepCheck.emailId, "deep-check-complete");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "";
+      return deepCheckDone(
+        deepCheck.emailId,
+        DEEP_CHECK_ERRORS.has(message)
+          ? message.toLowerCase().replaceAll("_", "-")
+          : "deep-check-failed",
+      );
+    }
+  }
+  try {
     assertOwner(pending.userId, session.user.id);
     const client = oauthClient();
     const { tokens } = await client.getToken({

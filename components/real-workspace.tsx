@@ -40,7 +40,7 @@ const notices: Record<string, string> = {
   "monitoring-disabled":
     "Automatic monitoring disabled. Sync now remains available.",
   "gmail-connected":
-    "Gmail connected. No historical email was imported automatically.",
+    "Gmail connected with header-only access. MailShield reads sender, subject, and authentication headers, never message bodies. No historical email was imported automatically.",
   "gmail-reconnect-required":
     "Gmail connected, but offline access was not returned. Reconnect before the access token expires.",
   "gmail-disconnected":

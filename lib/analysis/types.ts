@@ -1,5 +1,5 @@
-export const CHECK_VERSION = "checks-1.0.0";
-export const PROMPT_VERSION = "email-security-1.0.0";
+export const CHECK_VERSION = "checks-1.1.0";
+export const PROMPT_VERSION = "email-security-1.1.0";
 export const SCORING_VERSION = "hybrid-1.0.0";
 export const ANALYSIS_BODY_LIMIT = 24_000;
 export const ANALYSIS_BATCH_LIMIT = 50;
@@ -11,7 +11,14 @@ export type NormalizedLink = {
   visibleText?: string;
 };
 
+/**
+ * HEADERS_ONLY: only Gmail headers were available; body, links, and
+ * attachment names were never read. FULL: complete message content.
+ */
+export type ContentScope = "HEADERS_ONLY" | "FULL";
+
 export type AnalysisEmail = {
+  contentScope?: ContentScope;
   sender: string | null;
   replyTo: string | null;
   subject: string | null;

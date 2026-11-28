@@ -91,7 +91,6 @@ function walk(
 export function parseGmailMessage(
   message: gmail_v1.Schema$Message,
 ): ParsedGmailMessage {
-  if (!message.id) throw new Error("Gmail message has no ID.");
   const plain: string[] = [];
   const html: string[] = [];
   const attachments: ParsedGmailMessage["attachments"] = [];
@@ -113,15 +112,54 @@ export function parseGmailMessage(
     body = body.slice(0, BODY_LIMIT);
     notes.push("Body text was truncated to 200,000 characters.");
   }
+  const textLinks: NormalizedLink[] = (body.match(URL_PATTERN) || []).map(
+    (url) => ({ url }),
+  );
+  return {
+    ...headerFields(message),
+    plainTextBody: body,
+    extractedLinks: [...textLinks, ...htmlLinks(rawHtml)]
+      .filter(
+        (item, index, all) =>
+          all.findIndex(
+            (other) =>
+              other.url === item.url && other.visibleText === item.visibleText,
+          ) === index,
+      )
+      .slice(0, 200),
+    contentTruncated: wasLong || notes.length > 0,
+    parseNote: notes.length ? notes.join(" ") : null,
+    attachments,
+  };
+}
+
+/** Headers requested in header-only mode (Gmail format=metadata). */
+export const METADATA_HEADERS = [
+  "From",
+  "Reply-To",
+  "Sender",
+  "To",
+  "Cc",
+  "Subject",
+  "Date",
+  "Message-ID",
+  "In-Reply-To",
+  "References",
+  "Return-Path",
+  "Authentication-Results",
+  "Content-Type",
+  "List-Unsubscribe",
+  "X-Mailer",
+];
+
+function headerFields(message: gmail_v1.Schema$Message) {
+  if (!message.id) throw new Error("Gmail message has no ID.");
   const headers = message.payload?.headers;
   const dateValue = header(headers, "Date");
   const internal = message.internalDate
     ? new Date(Number(message.internalDate))
     : null;
   const parsedDate = dateValue ? new Date(dateValue) : internal;
-  const textLinks: NormalizedLink[] = (body.match(URL_PATTERN) || []).map(
-    (url) => ({ url }),
-  );
   return {
     gmailMessageId: message.id,
     gmailThreadId: message.threadId || null,
@@ -135,23 +173,33 @@ export function parseGmailMessage(
     subject: header(headers, "Subject"),
     receivedAt:
       parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null,
-    plainTextBody: body,
-    extractedLinks: [...textLinks, ...htmlLinks(rawHtml)]
-      .filter(
-        (item, index, all) =>
-          all.findIndex(
-            (other) =>
-              other.url === item.url && other.visibleText === item.visibleText,
-          ) === index,
-      )
-      .slice(0, 200),
     selectedHeaders: {
       authenticationResults: header(headers, "Authentication-Results"),
       messageId: header(headers, "Message-ID"),
       returnPath: header(headers, "Return-Path"),
+      sender: header(headers, "Sender"),
+      inReplyTo: header(headers, "In-Reply-To"),
+      references: header(headers, "References"),
+      contentType: header(headers, "Content-Type"),
+      listUnsubscribe: header(headers, "List-Unsubscribe"),
+      xMailer: header(headers, "X-Mailer"),
     },
-    contentTruncated: wasLong || notes.length > 0,
-    parseNote: notes.length ? notes.join(" ") : null,
-    attachments,
+  };
+}
+
+/**
+ * Header-only parse for monitoring. The message body, links, and attachment
+ * names are never requested from Gmail in this mode, so they are empty here.
+ */
+export function parseGmailMetadata(
+  message: gmail_v1.Schema$Message,
+): ParsedGmailMessage {
+  return {
+    ...headerFields(message),
+    plainTextBody: "",
+    extractedLinks: [],
+    contentTruncated: false,
+    parseNote: null,
+    attachments: [],
   };
 }

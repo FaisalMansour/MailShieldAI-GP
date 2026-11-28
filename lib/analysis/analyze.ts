@@ -18,6 +18,7 @@ import {
   SCORING_VERSION,
   normalizeStoredLinks,
   type AnalysisEmail,
+  type NormalizedLink,
 } from "./types";
 import { analysisPolicyError } from "./policy";
 
@@ -39,10 +40,27 @@ export async function dailyUsage(userId: string, now = new Date()) {
   });
 }
 
+/**
+ * Full message content fetched for a single, user-approved deep check.
+ * It exists only in memory for the duration of the analysis and is never
+ * written to StoredEmail.
+ */
+export type DeepCheckContent = {
+  body: string;
+  links: NormalizedLink[];
+  attachments: AnalysisEmail["attachments"];
+  headers: Record<string, string | null>;
+  consentAt: Date;
+};
+
 export async function analyzeStoredEmail(
   userId: string,
   emailId: string,
-  options: { reanalyze?: boolean; provider?: AnalysisProvider } = {},
+  options: {
+    reanalyze?: boolean;
+    provider?: AnalysisProvider;
+    deepCheck?: DeepCheckContent;
+  } = {},
 ) {
   const user = await prisma.user.findUnique({
     where: { id: userId },
@@ -94,20 +112,51 @@ export async function analyzeStoredEmail(
   if (!acquired.count) throw new Error("ANALYSIS_ALREADY_RUNNING");
 
   try {
-    const bodyTruncated = email.plainTextBody.length > ANALYSIS_BODY_LIMIT;
+    const deep = options.deepCheck;
+    const headersOnly = !deep && email.contentScope === "HEADERS_ONLY";
+    const analysisScope = deep
+      ? "DEEP_CHECK"
+      : headersOnly
+        ? "HEADERS_ONLY"
+        : "FULL";
+    const sourceBody = deep ? deep.body : email.plainTextBody;
+    const bodyTruncated = sourceBody.length > ANALYSIS_BODY_LIMIT;
+    const storedHeaders = (email.selectedHeaders || {}) as Record<
+      string,
+      string | null
+    >;
     const normalized: AnalysisEmail = {
+      contentScope: headersOnly ? "HEADERS_ONLY" : "FULL",
       sender: email.sender,
       replyTo: email.replyTo,
       subject: email.subject,
-      body: email.plainTextBody.slice(0, ANALYSIS_BODY_LIMIT),
-      links: normalizeStoredLinks(email.extractedLinks),
-      attachments: email.attachments.map((item) => ({
-        fileName: item.fileName,
-        mimeType: item.mimeType,
-        sizeBytes: item.sizeBytes,
-      })),
-      headers: (email.selectedHeaders || {}) as Record<string, string | null>,
+      body: headersOnly ? "" : sourceBody.slice(0, ANALYSIS_BODY_LIMIT),
+      links: deep
+        ? deep.links
+        : headersOnly
+          ? []
+          : normalizeStoredLinks(email.extractedLinks),
+      attachments: deep
+        ? deep.attachments
+        : headersOnly
+          ? []
+          : email.attachments.map((item) => ({
+              fileName: item.fileName,
+              mimeType: item.mimeType,
+              sizeBytes: item.sizeBytes,
+            })),
+      headers: deep ? { ...storedHeaders, ...deep.headers } : storedHeaders,
     };
+    const scopeLimitations =
+      analysisScope === "HEADERS_ONLY"
+        ? [
+            "Header-only analysis: the message body, links, and attachment names were not read. Run a deep check to analyze the full message.",
+          ]
+        : analysisScope === "DEEP_CHECK"
+          ? [
+              "Deep check: with your consent the full message was read once for this analysis and then discarded. The body was not stored.",
+            ]
+          : [];
     const deterministic = runDeterministicChecks(normalized);
     const provider = options.provider || createAnalysisProvider();
     const ai = await provider.analyze(normalized, deterministic);
@@ -145,7 +194,8 @@ export async function analyzeStoredEmail(
             .recommendedActions as Prisma.InputJsonValue,
           limitations: [
             ...ai.report.limitations,
-            ...(bodyTruncated
+            ...scopeLimitations,
+            ...(bodyTruncated && !headersOnly
               ? [
                   `The body sent to the AI provider was truncated to ${ANALYSIS_BODY_LIMIT.toLocaleString()} characters.`,
                 ]
@@ -153,7 +203,9 @@ export async function analyzeStoredEmail(
             "URLs were not visited and attachment contents were not downloaded or scanned.",
           ] as Prisma.InputJsonValue,
           humanReviewRecommended: needsReview,
-          bodyTruncated,
+          bodyTruncated: bodyTruncated && !headersOnly,
+          analysisScope,
+          deepCheckConsentAt: deep?.consentAt ?? null,
           checkVersion: CHECK_VERSION,
           promptVersion: PROMPT_VERSION,
           scoringVersion: SCORING_VERSION,

@@ -6,7 +6,7 @@ import { gmailFor } from "./client";
 import { hasModifyScope, notificationDisposition } from "./monitor-core";
 import { syncNewMail } from "./sync";
 import { syncPendingLabels } from "./labels";
-import { GMAIL_SCOPE, GMAIL_MODIFY_SCOPE } from "./oauth";
+import { hasMonitoringScope } from "./scopes";
 
 function safeCode(error: unknown) {
   const value = error as { code?: number; response?: { status?: number } };
@@ -54,11 +54,7 @@ export async function renewWatch(userId: string, enable = false) {
     throw new Error("MONITORING_DISABLED");
   if (!connection.user.analysisEnabled || !analysisProviderConfigured())
     throw new Error("ANALYSIS_CONSENT_REQUIRED");
-  if (
-    !connection.grantedScopes
-      .split(/\s+/)
-      .some((scope) => scope === GMAIL_SCOPE || scope === GMAIL_MODIFY_SCOPE)
-  )
+  if (!hasMonitoringScope(connection.grantedScopes))
     throw new Error("GMAIL_SCOPE_NOT_GRANTED");
   const config = monitoringConfig();
   if (!config.configured) throw new Error("PUBSUB_NOT_CONFIGURED");

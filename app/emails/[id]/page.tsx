@@ -6,15 +6,80 @@ import {
   ShieldAlert,
   BrainCircuit,
   Trash2,
+  ScanSearch,
 } from "lucide-react";
 import { auth } from "@/auth";
 import { prisma } from "@/lib/db";
-import { normalizeStoredLinks, type AnalysisEmail } from "@/lib/analysis/types";
+import {
+  CHECK_VERSION,
+  normalizeStoredLinks,
+  type AnalysisEmail,
+} from "@/lib/analysis/types";
 import { runDeterministicChecks } from "@/lib/analysis/deterministic";
 import Link from "next/link";
 import { analysisProviderConfigured } from "@/lib/analysis/provider-config";
 
 export const dynamic = "force-dynamic";
+
+const deepCheckNotices: Record<string, { text: string; error?: boolean }> = {
+  "deep-check-complete": {
+    text: "Deep check complete. The full message was read once, analyzed, and discarded. Its body was not stored.",
+  },
+  "deep-check-denied": {
+    text: "You did not allow one-time read access, so the message was not read.",
+    error: true,
+  },
+  "deep-check-agreement-required": {
+    text: "Tick the agreement box before running a deep check.",
+    error: true,
+  },
+  "deep-check-not-available": {
+    text: "Deep check is only available for emails imported from a connected Gmail account.",
+    error: true,
+  },
+  "deep-check-scope-conflict": {
+    text: "Google returned a token that also included header-only access, which cannot read full messages. Nothing was read. Try the deep check again.",
+    error: true,
+  },
+  "gmail-scope-not-granted": {
+    text: "Read access was not granted for the deep check. Nothing was read.",
+    error: true,
+  },
+  "mailbox-mismatch": {
+    text: "The Google account you approved does not match this mailbox. Nothing was read.",
+    error: true,
+  },
+  "gmail-not-connected": {
+    text: "Reconnect Gmail before running a deep check.",
+    error: true,
+  },
+  "analysis-consent-required": {
+    text: "Enable AI analysis consent on the workspace before running a deep check.",
+    error: true,
+  },
+  "ai-not-configured": {
+    text: "AI analysis is not configured, so a deep check cannot run.",
+    error: true,
+  },
+  "daily-analysis-limit-reached": {
+    text: "Your daily analysis limit has been reached. Nothing was read.",
+    error: true,
+  },
+  "analysis-already-running": {
+    text: "This message is already being analyzed. Try the deep check again shortly.",
+    error: true,
+  },
+  "deep-check-failed": {
+    text: "The deep check did not finish. The message body was not stored. You can try again.",
+    error: true,
+  },
+};
+
+function scopeLabel(scope: string) {
+  if (scope === "HEADERS_ONLY") return "Headers only";
+  if (scope === "DEEP_CHECK") return "Deep check (full message, read once)";
+  return "Full message";
+}
 
 function stringList(value: unknown) {
   return Array.isArray(value)
@@ -60,7 +125,9 @@ export default async function RealEmailPage({
   };
   const links = normalizeStoredLinks(email.extractedLinks);
   const headers = email.selectedHeaders as Record<string, string | null>;
+  const headersOnly = email.contentScope === "HEADERS_ONLY";
   const normalized: AnalysisEmail = {
+    contentScope: headersOnly ? "HEADERS_ONLY" : "FULL",
     sender: email.sender,
     replyTo: email.replyTo,
     subject: email.subject,
@@ -80,6 +147,10 @@ export default async function RealEmailPage({
   const notice = (await searchParams).notice;
   const statusLabel = email.processingStatus.replaceAll("_", " ").toLowerCase();
   const aiConfigured = analysisProviderConfigured();
+  const deepNotice = notice ? deepCheckNotices[notice] : undefined;
+  const canDeepCheck =
+    email.source === "GMAIL" && Boolean(email.gmailMessageId);
+  const deepCheckBlocked = !user?.analysisEnabled || !aiConfigured;
   return (
     <main className="email-detail-shell">
       <Link className="back-link" href="/#emails">
@@ -110,6 +181,14 @@ export default async function RealEmailPage({
       {notice === "analysis-complete" && (
         <div className="notice" role="status">
           Analysis completed and version {report?.version} was stored.
+        </div>
+      )}
+      {deepNotice && (
+        <div
+          className={`notice${deepNotice.error ? " error" : ""}`}
+          role={deepNotice.error ? "alert" : "status"}
+        >
+          {deepNotice.text}
         </div>
       )}
       {notice === "correction-saved" && (
@@ -187,6 +266,50 @@ export default async function RealEmailPage({
           </form>
         )}
       </div>
+      {canDeepCheck && (
+        <section className="panel report-section" id="deep-check">
+          <h2>
+            <ScanSearch size={18} /> Deep check
+          </h2>
+          <p>
+            MailShield monitors your Gmail using <strong>headers only</strong>:
+            sender, reply-to, subject, and authentication results. It has not
+            read this message&apos;s body, links, or attachments. If this email
+            looks suspicious, you can allow a one-time deep check of this
+            message only.
+          </p>
+          <form action="/api/gmail/deep-check" method="post">
+            <input type="hidden" name="emailId" value={email.id} />
+            <label className="deep-check-agreement">
+              <input type="checkbox" name="agree" value="yes" required />
+              <span>
+                I agree that MailShield may read the full content of{" "}
+                <strong>this one email</strong> (body text, links, and
+                attachment names) for a single security analysis. The content is
+                read once, analyzed, and then{" "}
+                <strong>discarded immediately</strong>: it is not stored. Only
+                the resulting report (verdict, explanation, and short evidence
+                such as suspicious links) is saved. Google will ask me to
+                approve one-time read access; MailShield does not keep that
+                access, and it expires on its own.
+              </span>
+            </label>
+            <button
+              className="button primary"
+              type="submit"
+              disabled={deepCheckBlocked}
+            >
+              <ScanSearch size={16} />
+              Allow and run deep check
+            </button>
+          </form>
+          {deepCheckBlocked && (
+            <p className="section-caption">
+              Deep check needs AI analysis consent and a configured AI provider.
+            </p>
+          )}
+        </section>
+      )}
       {!aiConfigured && (
         <div className="notice error">
           AI analysis is not configured. The deterministic findings below are
@@ -233,6 +356,15 @@ export default async function RealEmailPage({
                 {report.humanReviewRecommended
                   ? "Human review recommended"
                   : "Completed"}
+              </dd>
+              <dt>Content analyzed</dt>
+              <dd>
+                {scopeLabel(report.analysisScope)}
+                {report.deepCheckConsentAt &&
+                  ` · consent given ${report.deepCheckConsentAt.toLocaleString(
+                    "en-GB",
+                    { timeZone: "UTC" },
+                  )} UTC`}
               </dd>
               <dt>Report history</dt>
               <dd>
@@ -339,11 +471,21 @@ export default async function RealEmailPage({
               <dt>Subject</dt>
               <dd>{email.subject || "(No subject)"}</dd>
             </dl>
-            <div className="safe-label">
-              <ShieldAlert size={14} />
-              Server-converted plain text · remote content never loaded
-            </div>
-            <pre className="email-body">{email.plainTextBody}</pre>
+            {headersOnly ? (
+              <p className="section-caption">
+                <ShieldAlert size={14} /> Header-only mode: MailShield never
+                fetched this message&apos;s body. A deep check reads it once
+                with your approval and does not store it.
+              </p>
+            ) : (
+              <>
+                <div className="safe-label">
+                  <ShieldAlert size={14} />
+                  Server-converted plain text · remote content never loaded
+                </div>
+                <pre className="email-body">{email.plainTextBody}</pre>
+              </>
+            )}
           </section>
         </div>
         <div>
@@ -351,7 +493,7 @@ export default async function RealEmailPage({
             <h2>Deterministic security findings</h2>
             <p className="section-caption">
               Explainable local checks, version{" "}
-              {report?.checkVersion || "checks-1.0.0"}. These do not require the
+              {report?.checkVersion || CHECK_VERSION}. These do not require the
               AI provider.
             </p>
             {displayedFindings.length ? (
@@ -380,7 +522,12 @@ export default async function RealEmailPage({
             <p className="section-caption">
               Non-clickable text. MailShield did not visit these destinations.
             </p>
-            {links.length ? (
+            {headersOnly ? (
+              <p>
+                Not read in header-only mode. A deep check reports any
+                suspicious links in its findings.
+              </p>
+            ) : links.length ? (
               links.map((link, index) => (
                 <div className="evidence-card" key={`${link.url}-${index}`}>
                   <code className="url-text">{link.url}</code>
@@ -405,7 +552,9 @@ export default async function RealEmailPage({
             <h2 className="section-gap">
               <Paperclip size={18} /> Attachment metadata
             </h2>
-            {email.attachments.length ? (
+            {headersOnly ? (
+              <p>Not read in header-only mode.</p>
+            ) : email.attachments.length ? (
               email.attachments.map((item) => (
                 <div className="attachment" key={item.id}>
                   <Paperclip size={18} />
