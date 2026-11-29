@@ -1,5 +1,7 @@
 # MailShield AI — Phase 4
 
+See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
+
 ## Phase 4: near-real-time Gmail monitoring
 
 Phase 4 adds an optional Gmail inbox watch through one shared Google Cloud Pub/Sub topic and one authenticated push subscription. A notification starts bounded Gmail history synchronization, the existing analysis pipeline, and an in-app report notification for medium/high reports. Delivery and AI analysis may be delayed. **Sync now** remains available even when monitoring is off. The separate fictional `/demo` does not use Gmail.
