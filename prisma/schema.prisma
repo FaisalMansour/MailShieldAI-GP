@@ -209,6 +209,8 @@ model StoredEmail {
   receivedAt        DateTime?
   /// "HEADERS_ONLY" for Gmail header monitoring (body never fetched); "FULL" for EML uploads and legacy rows.
   contentScope      String                @default("FULL")
+  /// Gmail system labels at import time (INBOX, SPAM, CATEGORY_*). Never user label IDs.
+  gmailLabels       Json                  @default("[]")
   plainTextBody     String
   extractedLinks    Json
   selectedHeaders   Json
@@ -270,6 +272,8 @@ model AnalysisReport {
   /// "HEADERS_ONLY", "DEEP_CHECK" (full message read once with user consent, then discarded), or "FULL".
   analysisScope             String                 @default("FULL")
   deepCheckConsentAt        DateTime?
+  /// Verified trust signals applied by scoring (hybrid-2.0.0+), e.g. trust.verified_brand.
+  trustSignals              Json                   @default("[]")
   checkVersion              String
   promptVersion             String
   scoringVersion            String

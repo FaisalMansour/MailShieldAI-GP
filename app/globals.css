@@ -3423,3 +3423,11 @@ h1 {
   margin-top: 4px;
   flex: none;
 }
+
+.legacy-scope-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}

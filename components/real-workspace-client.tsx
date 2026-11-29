@@ -36,7 +36,6 @@ export type RealEmail = {
   contentTruncated: boolean;
   receivedAt: string | null;
   attachmentCount: number;
-  gmailLabelStatus: string;
   report: {
     finalScore: number;
     severity: Severity;
@@ -61,14 +60,13 @@ type Connection = {
   lastSyncAt: string | null;
   lastErrorMessage: string | null;
   hasMore: boolean;
-  labelPermission: boolean;
+  legacyScope: boolean;
   monitoringEnabled: boolean;
   watchExpiresAt: string | null;
   watchRenewedAt: string | null;
   lastNotificationAt: string | null;
   lastAutomaticSyncAt: string | null;
   lastAnalysisAt: string | null;
-  lastLabelAt: string | null;
   monitoringError: string | null;
 } | null;
 
@@ -173,14 +171,6 @@ function RealEmailTable({ emails }: { emails: RealEmail[] }) {
                   </span>
                   {email.contentTruncated && (
                     <span className="score-mini">Partial content</span>
-                  )}
-                  {email.source === "GMAIL" && email.report && (
-                    <span className="score-mini">
-                      Report ready · Gmail label:{" "}
-                      {email.gmailLabelStatus
-                        .toLowerCase()
-                        .replaceAll("_", " ")}
-                    </span>
                   )}
                 </td>
                 <td data-label="Source">
@@ -694,11 +684,13 @@ function SettingsView({
               </dd>
               <dt>Import model</dt>
               <dd>Bounded and deduplicated</dd>
-              <dt>Label permission</dt>
+              <dt>Gmail permission</dt>
               <dd>
-                {connection?.labelPermission
-                  ? "Granted (Gmail modify)"
-                  : "Upgrade required; website reports still work"}
+                {!connection
+                  ? "—"
+                  : connection.legacyScope
+                    ? "Older broad permission; revoke and reconnect"
+                    : "Headers only (gmail.metadata)"}
               </dd>
               <dt>Near-real-time monitoring</dt>
               <dd>{connection?.monitoringEnabled ? "Enabled" : "Disabled"}</dd>
@@ -741,12 +733,6 @@ function SettingsView({
                   ? `${dateLabel(connection.lastAnalysisAt, true)} UTC`
                   : "None"}
               </dd>
-              <dt>Last Gmail label update</dt>
-              <dd>
-                {connection?.lastLabelAt
-                  ? `${dateLabel(connection.lastLabelAt, true)} UTC`
-                  : "None"}
-              </dd>
               <dt>Monitoring error</dt>
               <dd>{connection?.monitoringError || "None"}</dd>
               <dt>Latest notification</dt>
@@ -781,10 +767,12 @@ function SettingsView({
                       {connection.hasMore ? "Continue sync" : "Sync now"}
                     </button>
                   </form>
-                  {!connection.labelPermission && (
-                    <a className="button" href="/api/gmail/upgrade">
-                      Upgrade Gmail permission
-                    </a>
+                  {connection.legacyScope && (
+                    <form action="/api/gmail/reconnect" method="post">
+                      <button className="button primary" type="submit">
+                        Revoke and reconnect
+                      </button>
+                    </form>
                   )}
                   <form action="/api/gmail/monitor" method="post">
                     <input
@@ -798,7 +786,8 @@ function SettingsView({
                       disabled={
                         !pubsubConfigured ||
                         !userSettings.analysisEnabled ||
-                        !aiConfigured
+                        !aiConfigured ||
+                        connection.legacyScope
                       }
                     >
                       {connection.monitoringEnabled
@@ -824,14 +813,12 @@ function SettingsView({
             </div>
             <p className="section-caption">
               Gmail is connected with header-only access (gmail.metadata):
-              MailShield cannot read message bodies. The optional permission
-              upgrade (gmail.modify) is only needed for warning labels, and
-              Google&apos;s modify scope also allows reading, composing,
-              sending, and changing mail. MailShield uses it only for its
-              warning labels. Provisional risk thresholds are 40–69 for medium
-              and 70–100 for high. Push delivery and AI analysis can be delayed.
-              If Gmail history expires, recovery checks only the latest 50 inbox
-              messages and may miss older mail.
+              MailShield cannot read message bodies and never changes, sends, or
+              deletes mail. Warnings appear here in MailShield, not as labels in
+              Gmail. Provisional risk thresholds are 40–69 for medium and 70–100
+              for high. Push delivery and AI analysis can be delayed. If Gmail
+              history expires, recovery checks only the latest 50 inbox messages
+              and may miss older mail.
             </p>
             {connected && (
               <p className="section-caption">
@@ -1169,6 +1156,20 @@ export function RealWorkspaceClient(props: Props) {
               parsing remain available.
             </div>
           )}
+          {props.connection?.status === "CONNECTED" &&
+            props.connection.legacyScope && (
+              <div className="notice error legacy-scope-banner" role="alert">
+                <span>
+                  Your Gmail connection uses an older, broader permission.
+                  Reconnect to switch to header-only access.
+                </span>
+                <form action="/api/gmail/reconnect" method="post">
+                  <button className="button primary" type="submit">
+                    Revoke and reconnect
+                  </button>
+                </form>
+              </div>
+            )}
           {props.connection?.lastErrorMessage && (
             <div className="notice error" role="alert">
               {props.connection.lastErrorMessage}

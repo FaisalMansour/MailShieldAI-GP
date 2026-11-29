@@ -7,6 +7,7 @@ import { gmailFor } from "./client";
 import { METADATA_HEADERS, parseGmailMetadata } from "./parser";
 import { uniqueMessageIds } from "./sync-core";
 import { addedMessageIds } from "./monitor-core";
+import { monitoringScopeError } from "./scopes";
 export { cursorAfterPage, uniqueMessageIds } from "./sync-core";
 
 const RETENTION_DAYS = 30;
@@ -28,6 +29,8 @@ async function connectionFor(userId: string) {
   });
   if (!connection) throw new Error("GMAIL_NOT_CONNECTED");
   assertOwner(connection.userId, userId);
+  const scopeError = monitoringScopeError(connection.grantedScopes);
+  if (scopeError) throw new Error(scopeError);
   return connection;
 }
 async function persistMessage(
@@ -65,6 +68,7 @@ async function persistMessage(
         plainTextBody: parsed.plainTextBody,
         extractedLinks: parsed.extractedLinks,
         selectedHeaders: parsed.selectedHeaders,
+        gmailLabels: parsed.gmailLabels,
         contentTruncated: parsed.contentTruncated,
         parseNote: parsed.parseNote,
         processingStatus: parsed.contentTruncated

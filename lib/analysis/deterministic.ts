@@ -1,11 +1,22 @@
-import {
-  CHECK_VERSION,
-  type AnalysisEmail,
-  type AuthenticationEvidence,
-  type DeterministicFindingData,
-  type DeterministicResult,
-  type FindingSeverity,
+import type {
+  AnalysisEmail,
+  DeterministicFindingData,
+  DeterministicResult,
 } from "./types";
+import { likelyLookalike, orgDomain } from "./brands";
+import {
+  displayName,
+  domain,
+  finding,
+  isTrustedAuthentication,
+  mailbox,
+  parseAuthenticationResults,
+  senderFacts,
+  senderRiskFindings,
+  trustSignals,
+} from "./sender-trust";
+
+export { parseAuthenticationResults } from "./sender-trust";
 
 const SHORTENERS = new Set([
   "bit.ly",
@@ -46,65 +57,6 @@ const UNUSUAL_EXTENSIONS = new Set([
   "docm",
 ]);
 
-function finding(
-  checkId: string,
-  severity: FindingSeverity,
-  explanation: string,
-  supportingValue: string,
-  sourceField: string,
-): DeterministicFindingData {
-  return {
-    checkId,
-    severity,
-    explanation,
-    supportingValue: supportingValue.slice(0, 1000),
-    sourceField,
-    checkVersion: CHECK_VERSION,
-  };
-}
-
-function mailbox(value: string | null) {
-  if (!value) return null;
-  const bracketed = value.match(/<\s*([^<>\s]+@[^<>\s]+)\s*>/);
-  const plain = value.match(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/i);
-  return (bracketed?.[1] || plain?.[0] || "").toLowerCase() || null;
-}
-
-function displayName(value: string | null) {
-  if (!value) return null;
-  const match = value.match(/^\s*"?([^"<]+?)"?\s*</);
-  return match?.[1]?.trim() || null;
-}
-
-function domain(address: string | null) {
-  const parsed = mailbox(address);
-  return parsed?.split("@")[1] || null;
-}
-
-function authValue(raw: string, name: string) {
-  const match = raw.match(
-    new RegExp(`(?:^|[;\\s])${name}\\s*=\\s*([a-z_-]+)`, "i"),
-  );
-  if (!match) return "UNKNOWN" as const;
-  return match[1].toLowerCase() === "pass"
-    ? ("PASS" as const)
-    : ("FAIL" as const);
-}
-
-export function parseAuthenticationResults(
-  raw: string | null | undefined,
-): AuthenticationEvidence {
-  const value = raw || "";
-  return {
-    spf: authValue(value, "spf"),
-    dkim: authValue(value, "dkim"),
-    dmarc: authValue(value, "dmarc"),
-    raw: raw || null,
-    trustLimitation:
-      "Authentication-Results is unverified message-header evidence. MailShield did not independently query DNS or validate the header chain.",
-  };
-}
-
 function hostnameFromUrl(value: string) {
   try {
     return new URL(value).hostname.toLowerCase().replace(/\.$/, "");
@@ -128,19 +80,15 @@ function visibleDestination(value?: string) {
   return candidate ? hostnameFromUrl(candidate) : null;
 }
 
-function likelyLookalike(host: string) {
-  return (
-    /xn--/i.test(host) ||
-    /(?:paypa[1l]|micr[o0]soft|g[o0]{2}gle|app1e|amaz[o0]n|netf1ix)/i.test(
-      host,
-    ) ||
-    /[^\x00-\x7F]/.test(host)
-  );
-}
-
 export function runDeterministicChecks(
-  email: AnalysisEmail,
+  input: AnalysisEmail,
 ): DeterministicResult {
+  // Enforce the content scope here as well: in HEADERS_ONLY mode no body,
+  // link, or attachment value can reach a finding or the AI input.
+  const email: AnalysisEmail =
+    input.contentScope === "HEADERS_ONLY"
+      ? { ...input, body: "", links: [], attachments: [] }
+      : input;
   const findings: DeterministicFindingData[] = [];
   const senderMailbox = mailbox(email.sender);
   const senderDomain = domain(email.sender);
@@ -170,7 +118,11 @@ export function runDeterministicChecks(
       ),
     );
   }
-  if (senderDomain && replyDomain && senderDomain !== replyDomain) {
+  if (
+    senderDomain &&
+    replyDomain &&
+    orgDomain(senderDomain) !== orgDomain(replyDomain)
+  ) {
     findings.push(
       finding(
         "sender.reply_to_domain_mismatch",
@@ -337,6 +289,7 @@ export function runDeterministicChecks(
 
   const authentication = parseAuthenticationResults(
     email.headers.authenticationResults,
+    isTrustedAuthentication(email.headers.authenticationResults, email.source),
   );
   for (const method of ["spf", "dkim", "dmarc"] as const) {
     if (authentication[method] === "FAIL")
@@ -351,8 +304,13 @@ export function runDeterministicChecks(
       );
   }
 
+  const facts = senderFacts(email);
+  findings.push(...senderRiskFindings(email, facts));
+
   return {
     findings,
+    trustSignals: trustSignals(facts),
+    senderFacts: facts,
     urlHostnames: [...hosts],
     ipAddresses: [...ips],
     authentication,

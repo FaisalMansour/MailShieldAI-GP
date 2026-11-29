@@ -9,7 +9,7 @@ import type { Session } from "next-auth";
 import { LogOut } from "lucide-react";
 import { signOut } from "@/auth";
 import { monitoringConfig } from "@/lib/gmail/monitor";
-import { hasModifyScope } from "@/lib/gmail/monitor-core";
+import { isLegacyBroadConnection } from "@/lib/gmail/scopes";
 import {
   RealWorkspaceClient,
   type RealNotification,
@@ -32,8 +32,10 @@ type UsageSums = {
 };
 
 const notices: Record<string, string> = {
-  "gmail-upgraded":
-    "Gmail permission upgraded. MailShield can now apply its warning labels after reports are stored.",
+  "legacy-gmail-scope":
+    "Your Gmail connection uses an older, broader permission, so monitoring and sync are paused. Use Revoke and reconnect to switch to header-only access.",
+  "gmail-scope-not-granted":
+    "Header-only Gmail access was not granted. Connect Gmail again and approve access.",
   "monitoring-enabled":
     "Near-real-time Gmail monitoring enabled. Notifications and analysis may be delayed.",
   "monitoring-renewed": "Gmail watch renewed.",
@@ -147,7 +149,6 @@ export function RealWorkspace({
     source: email.source,
     processingStatus: email.processingStatus,
     contentTruncated: email.contentTruncated,
-    gmailLabelStatus: email.gmailLabelStatus,
     receivedAt: email.receivedAt?.toISOString() ?? null,
     attachmentCount: email.attachments.length,
     report: email.reports[0]
@@ -189,7 +190,7 @@ export function RealWorkspace({
               lastSyncAt: connection.lastSyncAt?.toISOString() ?? null,
               lastErrorMessage: connection.lastErrorMessage,
               hasMore,
-              labelPermission: hasModifyScope(connection.grantedScopes),
+              legacyScope: isLegacyBroadConnection(connection.grantedScopes),
               monitoringEnabled: connection.monitoringEnabled,
               watchExpiresAt: connection.watchExpiresAt?.toISOString() ?? null,
               watchRenewedAt: connection.watchRenewedAt?.toISOString() ?? null,
@@ -198,7 +199,6 @@ export function RealWorkspace({
               lastAutomaticSyncAt:
                 connection.lastAutomaticSyncAt?.toISOString() ?? null,
               lastAnalysisAt: connection.lastAnalysisAt?.toISOString() ?? null,
-              lastLabelAt: connection.lastLabelAt?.toISOString() ?? null,
               monitoringError: connection.monitoringError,
             }
           : null

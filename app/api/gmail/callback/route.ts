@@ -5,7 +5,6 @@ import { prisma } from "@/lib/db";
 import { assertMailboxMatches, assertOwner } from "@/lib/authorization";
 import { encryptSecret } from "@/lib/token-crypto";
 import {
-  GMAIL_MODIFY_SCOPE,
   GMAIL_SCOPE,
   oauthClient,
   OAUTH_COOKIE,
@@ -93,8 +92,7 @@ export async function GET(request: Request) {
       codeVerifier: pending.verifier,
     });
     const granted = new Set((tokens.scope || "").split(/\s+/).filter(Boolean));
-    if (!granted.has(pending.upgrade ? GMAIL_MODIFY_SCOPE : GMAIL_SCOPE))
-      throw new Error("GMAIL_SCOPE_NOT_GRANTED");
+    if (!granted.has(GMAIL_SCOPE)) throw new Error("GMAIL_SCOPE_NOT_GRANTED");
     client.setCredentials(tokens);
     const { google } = await import("googleapis");
     const gmail = google.gmail({ version: "v1", auth: client });
@@ -105,8 +103,6 @@ export async function GET(request: Request) {
     const existing = await prisma.gmailConnection.findUnique({
       where: { userId: session.user.id },
     });
-    if (pending.upgrade && (!existing || existing.status !== "CONNECTED"))
-      throw new Error("GMAIL_NOT_CONNECTED");
     const refresh = tokens.refresh_token
       ? encryptSecret(tokens.refresh_token)
       : existing?.refreshTokenEncrypted || null;
@@ -123,12 +119,8 @@ export async function GET(request: Request) {
           ? new Date(tokens.expiry_date)
           : null,
         status,
-        grantedScopes: [
-          ...new Set([
-            ...(existing?.grantedScopes || "").split(/\s+/).filter(Boolean),
-            ...granted,
-          ]),
-        ].join(" "),
+        // Only the scopes on this token: never merge in older, broader grants.
+        grantedScopes: [...granted].join(" "),
         historyId: existing?.historyId || profile.data.historyId,
         continuationPageToken: null,
         pendingHistoryId: null,
@@ -157,13 +149,7 @@ export async function GET(request: Request) {
           : "Google did not return offline access. Reconnect Gmail and approve access again.",
       },
     });
-    return done(
-      refresh
-        ? pending.upgrade
-          ? "gmail-upgraded"
-          : "gmail-connected"
-        : "gmail-reconnect-required",
-    );
+    return done(refresh ? "gmail-connected" : "gmail-reconnect-required");
   } catch (error) {
     return done(
       error instanceof Error && error.message === "MAILBOX_MISMATCH"

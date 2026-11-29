@@ -1,6 +1,7 @@
 import { convert } from "html-to-text";
 import type { gmail_v1 } from "googleapis";
 import type { NormalizedLink } from "../analysis/types";
+import { systemLabels } from "../analysis/sender-trust";
 
 const BODY_LIMIT = 200_000;
 const URL_PATTERN = /https?:\/\/[^\s<>"')\]]+/gi;
@@ -15,6 +16,8 @@ export interface ParsedGmailMessage {
   plainTextBody: string;
   extractedLinks: NormalizedLink[];
   selectedHeaders: Record<string, string | null>;
+  /** Gmail system labels only (INBOX, SPAM, CATEGORY_*). */
+  gmailLabels: string[];
   contentTruncated: boolean;
   parseNote: string | null;
   attachments: { fileName: string; mimeType: string; sizeBytes: number }[];
@@ -173,6 +176,7 @@ function headerFields(message: gmail_v1.Schema$Message) {
     subject: header(headers, "Subject"),
     receivedAt:
       parsedDate && !Number.isNaN(parsedDate.getTime()) ? parsedDate : null,
+    gmailLabels: systemLabels(message.labelIds),
     selectedHeaders: {
       authenticationResults: header(headers, "Authentication-Results"),
       messageId: header(headers, "Message-ID"),

@@ -3,10 +3,10 @@ import { prisma } from "../db";
 import { analysisProviderConfigured } from "../analysis/provider-config";
 import { analyzeUnprocessedBatch } from "../analysis/analyze";
 import { gmailFor } from "./client";
-import { hasModifyScope, notificationDisposition } from "./monitor-core";
+import { notificationDisposition } from "./monitor-core";
 import { syncNewMail } from "./sync";
-import { syncPendingLabels } from "./labels";
-import { hasMonitoringScope } from "./scopes";
+import { isLegacyBroadConnection, monitoringScopeError } from "./scopes";
+import type { GmailConnection } from "../generated/prisma/client";
 
 function safeCode(error: unknown) {
   const value = error as { code?: number; response?: { status?: number } };
@@ -54,8 +54,10 @@ export async function renewWatch(userId: string, enable = false) {
     throw new Error("MONITORING_DISABLED");
   if (!connection.user.analysisEnabled || !analysisProviderConfigured())
     throw new Error("ANALYSIS_CONSENT_REQUIRED");
-  if (!hasMonitoringScope(connection.grantedScopes))
-    throw new Error("GMAIL_SCOPE_NOT_GRANTED");
+  const scopeError = monitoringScopeError(connection.grantedScopes);
+  if (scopeError === "LEGACY_GMAIL_SCOPE")
+    await pauseLegacyMonitoring(connection);
+  if (scopeError) throw new Error(scopeError);
   const config = monitoringConfig();
   if (!config.configured) throw new Error("PUBSUB_NOT_CONFIGURED");
   const now = new Date();
@@ -113,6 +115,30 @@ export async function renewWatch(userId: string, enable = false) {
   }
 }
 
+/**
+ * A legacy connection still holds a broad Gmail scope (readonly or modify).
+ * Stop its watch and keep monitoring off until the user revokes and
+ * reconnects with header-only access.
+ */
+export async function pauseLegacyMonitoring(connection: GmailConnection) {
+  if (connection.monitoringEnabled && connection.status === "CONNECTED") {
+    try {
+      const gmail = await gmailFor(connection);
+      await gmail.users.stop({ userId: "me" });
+    } catch {
+      /* Notifications for this mailbox are ignored locally either way. */
+    }
+  }
+  await prisma.gmailConnection.update({
+    where: { id: connection.id },
+    data: {
+      monitoringEnabled: false,
+      watchExpiresAt: null,
+      monitoringError: "LEGACY_GMAIL_SCOPE",
+    },
+  });
+}
+
 export async function disableMonitoring(userId: string) {
   const connection = await prisma.gmailConnection.findUnique({
     where: { userId },
@@ -145,6 +171,10 @@ export async function processMailbox(
   const connection = await prisma.gmailConnection.findUniqueOrThrow({
     where: { userId },
   });
+  if (isLegacyBroadConnection(connection.grantedScopes)) {
+    await pauseLegacyMonitoring(connection);
+    throw new Error("LEGACY_GMAIL_SCOPE");
+  }
   const run = await prisma.gmailSyncRun.create({
     data: { connectionId: connection.id, source, status: "STARTED" },
   });
@@ -164,8 +194,6 @@ export async function processMailbox(
       )
         throw error;
     }
-    if (hasModifyScope(connection.grantedScopes))
-      await syncPendingLabels(userId);
     await prisma.gmailSyncRun.update({
       where: { id: run.id },
       data: {
@@ -231,6 +259,10 @@ export async function processNotification(
   if (!connection) return "UNKNOWN_MAILBOX";
   if (connection.status !== "CONNECTED" || !connection.monitoringEnabled)
     return "IGNORED";
+  if (isLegacyBroadConnection(connection.grantedScopes)) {
+    await pauseLegacyMonitoring(connection);
+    return "IGNORED";
+  }
   const receipt = await prisma.gmailPushNotification.upsert({
     where: { pubsubId },
     create: { connectionId: connection.id, pubsubId, historyId },

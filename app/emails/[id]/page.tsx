@@ -16,6 +16,8 @@ import {
   type AnalysisEmail,
 } from "@/lib/analysis/types";
 import { runDeterministicChecks } from "@/lib/analysis/deterministic";
+import { systemLabels } from "@/lib/analysis/sender-trust";
+import type { TrustSignal } from "@/lib/analysis/types";
 import Link from "next/link";
 import { analysisProviderConfigured } from "@/lib/analysis/provider-config";
 
@@ -128,6 +130,8 @@ export default async function RealEmailPage({
   const headersOnly = email.contentScope === "HEADERS_ONLY";
   const normalized: AnalysisEmail = {
     contentScope: headersOnly ? "HEADERS_ONLY" : "FULL",
+    source: email.source,
+    gmailLabels: systemLabels(email.gmailLabels),
     sender: email.sender,
     replyTo: email.replyTo,
     subject: email.subject,
@@ -143,6 +147,11 @@ export default async function RealEmailPage({
   const deterministic = runDeterministicChecks(normalized);
   const report = email.reports[0];
   const displayedFindings = report?.findings || deterministic.findings;
+  const displayedTrust: TrustSignal[] = report
+    ? Array.isArray(report.trustSignals)
+      ? (report.trustSignals as TrustSignal[])
+      : []
+    : deterministic.trustSignals;
   const correction = report?.corrections.find((item) => !item.revertedAt);
   const notice = (await searchParams).notice;
   const statusLabel = email.processingStatus.replaceAll("_", " ").toLowerCase();
@@ -347,8 +356,11 @@ export default async function RealEmailPage({
               <dd>{report.confidence}</dd>
               <dt>AI assessment</dt>
               <dd>{report.aiScore} / 100</dd>
-              <dt>Deterministic contribution</dt>
-              <dd>{report.deterministicContribution} points</dd>
+              <dt>Rule contribution (risk − trust)</dt>
+              <dd>
+                {report.deterministicContribution > 0 ? "+" : ""}
+                {report.deterministicContribution} points
+              </dd>
               <dt>Final displayed score</dt>
               <dd>{report.finalScore} / 100</dd>
               <dt>Status</dt>
@@ -512,6 +524,28 @@ export default async function RealEmailPage({
               <p>
                 No deterministic indicator fired. This is not a guarantee that
                 the message is safe.
+              </p>
+            )}
+          </section>
+          <section className="panel report-section">
+            <h2>Verified trust signals</h2>
+            <p className="section-caption">
+              Facts MailShield verified itself. They lower the risk score; they
+              never come from the AI.
+            </p>
+            {displayedTrust.length ? (
+              displayedTrust.map((item) => (
+                <div className="evidence-card" key={item.signalId}>
+                  <span className="badge low">−{item.points}</span>
+                  <strong>{item.signalId}</strong>
+                  <p>{item.explanation}</p>
+                  <code className="url-text">{item.supportingValue}</code>
+                </div>
+              ))
+            ) : (
+              <p>
+                No trust signal applied. Unknown or unauthenticated senders get
+                no credit, but this alone does not raise the risk.
               </p>
             )}
           </section>

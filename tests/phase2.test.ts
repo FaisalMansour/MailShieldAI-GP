@@ -133,6 +133,7 @@ test("disconnect removes credentials while deletion controls require exact confi
   const state = disconnectedCredentialState();
   assert.equal(state.accessTokenEncrypted, null);
   assert.equal(state.refreshTokenEncrypted, null);
+  assert.equal(state.grantedScopes, "");
   assert.equal(state.status, "DISCONNECTED");
   assert.equal(validDeletionConfirmation("DELETE"), true);
   assert.equal(validDeletionConfirmation("delete"), false);

@@ -2,18 +2,20 @@
 
 ## Phase 4: near-real-time Gmail monitoring
 
-Phase 4 adds an optional Gmail inbox watch through one shared Google Cloud Pub/Sub topic and one authenticated push subscription. A notification starts bounded Gmail history synchronization, the existing analysis pipeline, Gmail warning-label reconciliation, and an in-app report notification for medium/high reports. Delivery and AI analysis may be delayed. **Sync now** remains available even when monitoring is off. The separate fictional `/demo` does not use Gmail.
+Phase 4 adds an optional Gmail inbox watch through one shared Google Cloud Pub/Sub topic and one authenticated push subscription. A notification starts bounded Gmail history synchronization, the existing analysis pipeline, and an in-app report notification for medium/high reports. Delivery and AI analysis may be delayed. **Sync now** remains available even when monitoring is off. The separate fictional `/demo` does not use Gmail.
 
 ### Privacy model: headers by default, deep check on request
 
 - **Default (header-only):** Gmail is connected with `gmail.metadata`. Sync and monitoring fetch messages with `format=metadata`, so MailShield receives only headers (sender, reply-to, subject, authentication results, Message-ID, reply headers). Message bodies, links, and attachments are never fetched, stored, or sent to the AI provider.
 - **Deep check (opt-in, per email):** on a stored Gmail email the user ticks an agreement and presses **Allow and run deep check**. Google then asks for one-time `gmail.readonly` access with `access_type=online` (no refresh token) and `include_granted_scopes=false` (kept separate from the monitoring grant). MailShield reads that one message, analyzes it in memory, saves only the report, and discards the body and the token. The token is never stored and expires on its own; it is not revoked because Google's revoke endpoint can remove the app's whole grant, including header-only monitoring.
 - Reports record `analysisScope` (`HEADERS_ONLY`, `DEEP_CHECK`, or `FULL`) and the deep-check consent time.
-- Connections created before this change still hold `gmail.readonly`. Ask those users to disconnect and reconnect to move to header-only access.
+- **No Gmail write access:** MailShield never requests `gmail.modify` or any scope that can change, send, or delete mail. Warnings appear in MailShield (notifications and reports), not as Gmail labels.
+- **Legacy connections:** a connection that still holds `gmail.readonly` or `gmail.modify` from an older build has monitoring and sync paused, and the workspace shows **Revoke and reconnect**. That button revokes the old grant at Google and starts a fresh header-only connect. Labels that older builds added in Gmail stay until the user deletes them.
+- **Old stored bodies:** `npx tsx scripts/purge-legacy-bodies.ts` reports how many Gmail rows still hold full content from older builds (dry run). Add `--confirm` to blank their bodies and links and delete their attachment metadata.
 
 ### Google Cloud and OAuth setup
 
-1. Enable the Gmail API and Pub/Sub API in the OAuth client's project. Declare `gmail.metadata`, `gmail.readonly`, and `gmail.modify` on the OAuth consent screen. Gmail connects with header-only `gmail.metadata` by default; `gmail.readonly` is requested only for a one-time, user-approved deep check of a single email (see **Privacy model** below). Existing users can keep read-only scanning and reports if they decline the separate **Upgrade Gmail permission** action. `gmail.modify` is required to change labels on individual messages; Google's scope also permits reading, composing, sending, and changing mail. This app only calls read, watch, label creation, and message label modification methods. It never calls send, trash, delete, archive, or spam methods. These Gmail scopes are **restricted** and a public deployment may require OAuth verification and a security assessment for server-side restricted data; use authorized test users for the university demo. [Gmail scope reference](https://developers.google.com/workspace/gmail/api/auth/scopes), [message modify reference](https://developers.google.com/workspace/gmail/api/reference/rest/v1/users.messages/modify).
+1. Enable the Gmail API and Pub/Sub API in the OAuth client's project. Declare `gmail.metadata` and `gmail.readonly` on the OAuth consent screen (do not declare `gmail.modify`). Gmail connects with header-only `gmail.metadata` by default; `gmail.readonly` is requested only for a one-time, user-approved deep check of a single email (see **Privacy model** above). The app only calls Gmail profile, message metadata, history, watch, and stop methods, plus one `format=full` read per approved deep check. It never calls label, send, trash, delete, archive, or spam methods. These Gmail scopes are **restricted** and a public deployment may require OAuth verification and a security assessment for server-side restricted data; use authorized test users for the university demo. [Gmail scope reference](https://developers.google.com/workspace/gmail/api/auth/scopes).
 2. Create **one** Pub/Sub topic, for example `projects/PROJECT_ID/topics/mailshield-gmail`. Grant `roles/pubsub.publisher` on this topic to `gmail-api-push@system.gserviceaccount.com`. Do not make a topic or subscription per user. [Gmail push guide](https://developers.google.com/workspace/gmail/api/guides/push).
 3. Create a user-managed service account for push identity. Create **one** push subscription on the topic with endpoint `https://YOUR_HOST/api/gmail/pubsub`, authentication enabled with that service account, and audience set to the exact same endpoint URL. The Pub/Sub service agent `service-PROJECT_NUMBER@gcp-sa-pubsub.iam.gserviceaccount.com` needs `roles/iam.serviceAccountTokenCreator` on the push service account. The administrator configuring the subscription needs permission to act as that account. [Authenticated push setup](https://cloud.google.com/pubsub/docs/authenticate-push-subscriptions).
 4. Set `GMAIL_PUBSUB_TOPIC`, `GMAIL_PUBSUB_SUBSCRIPTION`, `GMAIL_PUBSUB_ENDPOINT`, `GMAIL_PUBSUB_AUDIENCE`, and `GMAIL_PUBSUB_SERVICE_ACCOUNT` in the server environment. The topic and subscription must be fully qualified names. The endpoint and audience must match exactly and use HTTPS. Set a separate random `MONITORING_CRON_SECRET` of at least 32 characters. Never expose these values to the browser or store credentials in PostgreSQL.
@@ -30,11 +32,11 @@ $headers = @{ Authorization = "Bearer $env:MONITORING_CRON_SECRET" }
 Invoke-RestMethod -Method Post -Uri "$env:APP_URL/api/gmail/maintenance" -Headers $headers
 ```
 
-Each history request handles up to 50 new message IDs, stores continuation state, and advances the committed cursor only after those messages are imported. It ignores Gmail label-only changes, which prevents MailShield's own labels from triggering new analysis. If Gmail returns an expired history cursor, a recovery sync checks only the latest **50** inbox messages and establishes a new baseline. It cannot guarantee recovery of older missed mail. Failed operations have bounded retries and backoff; use **Sync now** for manual recovery. The Gmail watch lasts at most seven days, and Google recommends daily renewal. Notifications can be delayed or dropped. [Gmail sync guide](https://developers.google.com/workspace/gmail/api/guides/sync), [push guide](https://developers.google.com/workspace/gmail/api/guides/push).
+Each history request handles up to 50 new message IDs, stores continuation state, and advances the committed cursor only after those messages are imported. It ignores Gmail label-only changes. If Gmail returns an expired history cursor, a recovery sync checks only the latest **50** inbox messages and establishes a new baseline. It cannot guarantee recovery of older missed mail. Failed operations have bounded retries and backoff; use **Sync now** for manual recovery. The Gmail watch lasts at most seven days, and Google recommends daily renewal. Notifications can be delayed or dropped. [Gmail sync guide](https://developers.google.com/workspace/gmail/api/guides/sync), [push guide](https://developers.google.com/workspace/gmail/api/guides/push).
 
 To test locally, run the app on `127.0.0.1:3000`, expose only `/api/gmail/pubsub` through a trusted HTTPS tunnel, and update the subscription push endpoint, audience, and the matching environment variables to the new HTTPS URL. Restart the app. Use **Renew monitoring** to refresh the watch. Send a harmless subject such as “MailShield demo normal” to the dedicated demo Gmail account; inspect settings and `/api/gmail/diagnostics`. Use an authorized test sender and fictional content for a simulated phishing message. Do not use real malicious links or credentials. There is no unsigned development bypass.
 
-For reports with provisional scores 40–69 or 70–100, MailShield reuses or creates the user labels **MailShield - Medium Risk** and **MailShield - High Risk**, stores their Gmail IDs, and applies only the correct one to the individual message. Low-risk and corrected “Not a threat” messages have no MailShield severity label. Undoing a correction or saving a new analysis reconciles the labels again. Other Gmail labels are untouched. These are MailShield classifications, not native Gmail security warnings. If permission or a label API call fails, website reports remain available and the label status is shown separately.
+Reports with provisional scores 40–69 (medium) or 70–100 (high) create a MailShield notification in the workspace. MailShield does not change the message in Gmail.
 
 To completely disable monitoring, choose **Disable automatic monitoring** for each connected mailbox. This calls Gmail `stop` where possible and turns off local processing; **Sync now** still works. For all users, also stop the scheduler, remove the push subscription or topic in Google Cloud, and clear the Phase 4 Pub/Sub environment values. Disconnecting Gmail also stops its watch and revokes its stored token when possible.
 
@@ -52,7 +54,7 @@ The fictional Phase 1 demo remains at `/demo` and never mixes with private works
 
 - Node.js 20.9 or newer
 - PostgreSQL 15 or newer
-- A Google Cloud OAuth web client for sign-in, header-only Gmail access (`gmail.metadata`), one-time deep-check read access (`gmail.readonly`), and an optional Gmail modify upgrade for labels
+- A Google Cloud OAuth web client for sign-in, header-only Gmail access (`gmail.metadata`), one-time deep-check read access (`gmail.readonly`), and nothing broader
 - A DeepSeek or OpenAI API key only if real AI analysis is desired
 
 ```powershell
@@ -77,7 +79,7 @@ Use the second value for `TOKEN_ENCRYPTION_KEY`. Use a separate random value for
 
 1. Enable the Gmail API.
 2. Configure an External OAuth consent screen in Testing for a university demo and add each account under Test users.
-3. Declare `openid`, `email`, `profile`, `https://www.googleapis.com/auth/gmail.metadata`, `https://www.googleapis.com/auth/gmail.readonly`, and `https://www.googleapis.com/auth/gmail.modify`. The app requests modify only during the explicit upgrade.
+3. Declare `openid`, `email`, `profile`, `https://www.googleapis.com/auth/gmail.metadata`, and `https://www.googleapis.com/auth/gmail.readonly`. The app requests readonly only for a one-time deep check.
 4. Create a Web application OAuth client.
 5. Add these exact redirect URIs:
 
@@ -86,7 +88,7 @@ Use the second value for `TOKEN_ENCRYPTION_KEY`. Use a separate random value for
    http://127.0.0.1:3000/api/gmail/callback
    ```
 
-Google sign-in establishes the MailShield account. Gmail access is a separate consent flow. Read-only access supports scanning and website reports. A later explicit upgrade requests Gmail modify permission for labels. When monitoring is enabled and the scheduler and Pub/Sub path are configured, work can continue while the site is closed.
+Google sign-in establishes the MailShield account. Gmail access is a separate consent flow. Header-only access supports scanning and website reports. When monitoring is enabled and the scheduler and Pub/Sub path are configured, work can continue while the site is closed.
 
 ## AI configuration
 
@@ -188,7 +190,14 @@ The provisional severity thresholds remain:
 - Medium: 40–69
 - High: 70–100
 
-Scoring version `hybrid-1.0.0` assigns deterministic findings 4/9/16 points for low/medium/high, capped at 40. The displayed score is `round(AI score × 0.75 + deterministic contribution)`, capped to 0–100. This is an estimated risk indicator, not a verified probability. A low score never certifies safety.
+Scoring version `hybrid-2.0.0` (the same rules for every AI provider):
+
+- **Risk points:** deterministic findings add 4/9/16 points for low/medium/high, capped at 40.
+- **Trust points** subtract, capped at 25. They come only from facts MailShield verifies itself, never from the AI. `trust.verified_brand` (−25) means Gmail's own `Authentication-Results` (authserv-id `mx.google.com`, Gmail mail only, never EML uploads) reports DMARC pass for a curated brand's exact domain. With a medium/high risk finding it shrinks to −5, because real services (Drive shares, PayPal invoices, DocuSign) deliver content written by anyone. `trust.aligned_authentication` (−5) is DMARC pass for any other non-free-mail domain and applies only when no medium/high finding exists. DMARC pass on gmail.com, outlook.com, and other free-mail domains earns nothing.
+- **Uncertainty never raises risk:** the AI score (× 0.75) counts in full only when a medium/high finding or a moderately confident threat verdict backs it. Otherwise it adds at most 22.
+- **Verified-sender gate:** a verified brand with no medium/high finding and no high-confidence threat verdict is capped at 15.
+
+Domains are compared by organizational domain (Public Suffix List). Sender checks include brand names in the display name on a foreign or free-mail domain, look-alike and combosquatted sender domains, DMARC failures for brand senders, and Gmail's Spam label. The Spam label is weak context because Gmail often misfiles wanted mail: it is LOW for a sender that passed DMARC and MEDIUM only for an unverified sender. The final score is an estimated risk indicator, not a verified probability. A low score never certifies safety.
 
 “Mark as not a threat” creates a reversible user correction. It does not overwrite the original report and does not imply model retraining.
 
@@ -232,6 +241,16 @@ npm run evaluate -- --compare RUN_ID_1 RUN_ID_2
 
 The workflow reports a confusion matrix, precision, recall, F1, false-positive rate, false-negative count, category results, average time, and invalid/failed analyses. Precision measures how often flagged examples are truly threats; recall measures how many expected threats were found; F1 balances precision and recall. False positives are legitimate examples incorrectly flagged, while false negatives are expected threats missed.
 
+### Header-only accuracy set
+
+`evaluation/header-only-cases.json` holds fictional header sets for legitimate brand mail, newsletters, personal mail, and header-visible threats. `tests/accuracy.test.ts` runs them in `npm test` against a worst-case hedging AI and correct reference answers: legitimate mail must stay LOW and every threat must reach at least MEDIUM. To measure the live provider with exactly the production input, prompt, and scoring (prints only, writes nothing to the database, spends API credits):
+
+```powershell
+npx tsx scripts/evaluate-headers.ts            # one pass
+npx tsx scripts/evaluate-headers.ts --repeat 3 # score stability across runs
+npx tsx scripts/evaluate-headers.ts --reference # free; reference answers only
+```
+
 The bundled sample is intentionally tiny and cannot support a production-grade accuracy claim. Evaluation should grow with representative, legally usable, human-reviewed data. OpenAI also recommends task-specific, continuously iterated evaluations rather than subjective “looks good” testing: [evaluation best practices](https://developers.openai.com/api/docs/guides/evaluation-best-practices).
 
 ## Verification
@@ -248,6 +267,6 @@ Automated tests mock or bypass the AI provider and never spend API credits. Live
 
 ## Phase boundaries
 
-Implemented through Phase 4: fictional demo, private accounts, PostgreSQL, manual and monitored Gmail sync, EML upload, deterministic checks, consent-gated AI analysis, stored versioned reports, notifications, Gmail labels, usage controls, and evaluation.
+Implemented through Phase 4: fictional demo, private accounts, PostgreSQL, manual and monitored Gmail sync, EML upload, deterministic checks, consent-gated AI analysis, stored versioned reports, notifications, usage controls, and evaluation.
 
 Deliberately absent: Gmail extension/sidebar, Outlook integration, Resend alerts, attachment-content malware scanning, and model fine-tuning.

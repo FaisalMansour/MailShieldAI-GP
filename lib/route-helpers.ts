@@ -22,6 +22,8 @@ export function operationError(request: Request, error: unknown) {
     "AUTH_REQUIRED",
     "INVALID_ORIGIN",
     "GMAIL_NOT_CONNECTED",
+    "LEGACY_GMAIL_SCOPE",
+    "GMAIL_SCOPE_NOT_GRANTED",
     "SYNC_ALREADY_RUNNING",
     "SYNC_BASELINE_MISSING",
     "AI_NOT_CONFIGURED",

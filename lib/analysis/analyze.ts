@@ -3,11 +3,8 @@ import { Prisma } from "../generated/prisma/client";
 import { prisma } from "../db";
 import { assertOwner } from "../authorization";
 import { runDeterministicChecks } from "./deterministic";
-import {
-  deterministicContribution,
-  finalRiskScore,
-  severityForScore,
-} from "./scoring";
+import { computeVerdict } from "./scoring";
+import { systemLabels } from "./sender-trust";
 import { createAnalysisProvider, type AnalysisProvider } from "./provider";
 import { analysisProviderConfigured } from "./provider-config";
 import {
@@ -127,6 +124,8 @@ export async function analyzeStoredEmail(
     >;
     const normalized: AnalysisEmail = {
       contentScope: headersOnly ? "HEADERS_ONLY" : "FULL",
+      source: email.source,
+      gmailLabels: systemLabels(email.gmailLabels),
       sender: email.sender,
       replyTo: email.replyTo,
       subject: email.subject,
@@ -160,14 +159,14 @@ export async function analyzeStoredEmail(
     const deterministic = runDeterministicChecks(normalized);
     const provider = options.provider || createAnalysisProvider();
     const ai = await provider.analyze(normalized, deterministic);
-    const deterministicPoints = deterministicContribution(
-      deterministic.findings,
-    );
-    const score = finalRiskScore(
-      ai.report.estimatedRiskScore,
-      deterministicPoints,
-    );
-    const severity = severityForScore(score);
+    const verdict = computeVerdict({
+      ai: ai.report,
+      findings: deterministic.findings,
+      trustSignals: deterministic.trustSignals,
+    });
+    const score = verdict.score;
+    const severity = verdict.severity;
+    const deterministicPoints = verdict.riskPoints - verdict.trustPoints;
     const needsReview =
       ai.report.humanReviewRecommended || ai.report.confidence === "LOW";
     const version = (email.reports[0]?.version || 0) + 1;
@@ -201,11 +200,17 @@ export async function analyzeStoredEmail(
                 ]
               : []),
             "URLs were not visited and attachment contents were not downloaded or scanned.",
+            ...(verdict.gate === "VERIFIED_SENDER"
+              ? [
+                  "Score capped as a verified sender: Gmail confirmed the sender's real domain and no risk indicator was found. This is not a guarantee of safety.",
+                ]
+              : []),
           ] as Prisma.InputJsonValue,
           humanReviewRecommended: needsReview,
           bodyTruncated: bodyTruncated && !headersOnly,
           analysisScope,
           deepCheckConsentAt: deep?.consentAt ?? null,
+          trustSignals: verdict.appliedTrust as Prisma.InputJsonValue,
           checkVersion: CHECK_VERSION,
           promptVersion: PROMPT_VERSION,
           scoringVersion: SCORING_VERSION,
@@ -249,10 +254,6 @@ export async function analyzeStoredEmail(
         where: { id: email.id },
         data: {
           processingStatus: needsReview ? "NEEDS_REVIEW" : "COMPLETED",
-          gmailLabelStatus: email.gmailConnectionId
-            ? "PENDING"
-            : "NOT_REQUIRED",
-          gmailLabelRetries: 0,
           automaticAnalysisRetries: 0,
           automaticAnalysisNextAt: null,
         },

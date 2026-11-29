@@ -1,0 +1,647 @@
+{
+  "name": "mailshield-header-only",
+  "version": "1.1.0",
+  "description": "Header-only Gmail cases for measuring false positives and threat recall. Legitimate cases use real brand domains with fictional message identifiers; threat cases use reserved .example domains or free-mail addresses that are never contacted.",
+  "license": "Synthetic test data created for MailShield. No real messages or people.",
+  "cases": [
+    {
+      "id": "legit-google-security-alert",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.verified_brand",
+      "email": {
+        "sender": "Google <no-reply@accounts.google.com>",
+        "replyTo": null,
+        "subject": "Security alert",
+        "gmailLabels": ["INBOX", "IMPORTANT", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@accounts.google.com header.s=20230601 header.b=Qx7Lm2Ab; spf=pass (google.com: domain of 3kq8zZqgTCBUhijm-ktglwx-ikk.cmdpkiifgnijgjjgg.ikr@gaia.bounces.google.com designates 209.85.220.73 as permitted sender) smtp.mailfrom=3kq8zZqgTCBUhijm-ktglwx-ikk.cmdpkiifgnijgjjgg.ikr@gaia.bounces.google.com; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=accounts.google.com",
+          "messageId": "<h7Q2mXbLk9TfR3vWcYp1sA@notifications.google.com>",
+          "returnPath": "<3kq8zZqgTCBUhijm-ktglwx-ikk.cmdpkiifgnijgjjgg.ikr@gaia.bounces.google.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 8,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "legit-google-critical-alert",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.verified_brand",
+      "email": {
+        "sender": "Google <no-reply@accounts.google.com>",
+        "replyTo": null,
+        "subject": "Critical security alert for your linked Google Account",
+        "gmailLabels": ["INBOX", "IMPORTANT", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@accounts.google.com header.s=20230601 header.b=Tz4Kp8Rw; spf=pass (google.com: domain of 3aB7cD@gaia.bounces.google.com designates 209.85.220.69 as permitted sender) smtp.mailfrom=3aB7cD@gaia.bounces.google.com; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=accounts.google.com",
+          "messageId": "<Rk2nV8pQ4sXwM1tY6zLb0g@notifications.google.com>",
+          "returnPath": "<3aB7cD@gaia.bounces.google.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 12,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "legit-google-calendar-invite",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.verified_brand",
+      "email": {
+        "sender": "Google Calendar <calendar-notification@google.com>",
+        "replyTo": null,
+        "subject": "Invitation: Team sync @ Sun 30 Nov 2026 10am - 10:30am (AST)",
+        "gmailLabels": ["INBOX", "CATEGORY_PERSONAL"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@google.com header.s=20230601 header.b=Lp3Hs9Qa; spf=pass (google.com: domain of 3cal@calendar-server.bounces.google.com designates 209.85.220.41 as permitted sender) smtp.mailfrom=3cal@calendar-server.bounces.google.com; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=google.com",
+          "messageId": "<calendar-7f3c9a2e-1b4d@google.com>",
+          "returnPath": "<3cal@calendar-server.bounces.google.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 5,
+        "confidence": "HIGH"
+      }
+    },
+    {
+      "id": "legit-github-oauth-app",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.verified_brand",
+      "email": {
+        "sender": "GitHub <noreply@github.com>",
+        "replyTo": null,
+        "subject": "[GitHub] A third-party OAuth application has been added to your account",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@github.com header.s=pf2023 header.b=Nw6Jr1Te; spf=pass (google.com: domain of noreply@github.com designates 192.30.252.201 as permitted sender) smtp.mailfrom=noreply@github.com; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=github.com",
+          "messageId": "<6745a1b2c3d4e_1a2b3c4d5e6f@lowworker-7d9f.mail>",
+          "returnPath": "<noreply@github.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 10,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "legit-microsoft-security-code",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.verified_brand",
+      "email": {
+        "sender": "Microsoft account team <account-security-noreply@accountprotection.microsoft.com>",
+        "replyTo": null,
+        "subject": "Microsoft account security code",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@accountprotection.microsoft.com header.s=selector1 header.b=Ab3Cd5Ef; spf=pass (google.com: domain of account-security-noreply@accountprotection.microsoft.com designates 40.92.0.10 as permitted sender) smtp.mailfrom=account-security-noreply@accountprotection.microsoft.com; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=accountprotection.microsoft.com",
+          "messageId": "<RD8C7B6A5F4E3D2C1@BN8PR11MB1234.namprd11.prod.outlook.com>",
+          "returnPath": "<account-security-noreply@accountprotection.microsoft.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 10,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "legit-amazon-sa-order",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.verified_brand",
+      "email": {
+        "sender": "Amazon.sa <auto-confirm@amazon.sa>",
+        "replyTo": null,
+        "subject": "Your Amazon.sa order #402-7781234-5566778",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@amazon.sa header.s=amazon201209 header.b=Mn8Op2Qr; spf=pass (google.com: domain of 0101019bxyz-sa@bounces.amazon.sa designates 54.240.8.30 as permitted sender) smtp.mailfrom=0101019bxyz-sa@bounces.amazon.sa; dmarc=pass (p=QUARANTINE sp=QUARANTINE dis=NONE) header.from=amazon.sa",
+          "messageId": "<0101019b.a1b2c3d4@eu-west-1.amazonses.com>",
+          "returnPath": "<0101019bxyz-sa@bounces.amazon.sa>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 6,
+        "confidence": "HIGH"
+      }
+    },
+    {
+      "id": "legit-paypal-receipt",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.verified_brand",
+      "email": {
+        "sender": "PayPal <service@paypal.com>",
+        "replyTo": null,
+        "subject": "Receipt for your payment to Example Store",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@paypal.com header.s=pp-dkim1 header.b=Uv4Wx6Yz; spf=pass (google.com: domain of service@paypal.com designates 173.0.84.226 as permitted sender) smtp.mailfrom=service@paypal.com; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=paypal.com",
+          "messageId": "<1764320000.a1b2c3@paypal.com>",
+          "returnPath": "<service@paypal.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 8,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "legit-linkedin-digest",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.verified_brand",
+      "email": {
+        "sender": "LinkedIn <messages-noreply@linkedin.com>",
+        "replyTo": null,
+        "subject": "You appeared in 5 searches this week",
+        "gmailLabels": ["INBOX", "CATEGORY_SOCIAL"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@linkedin.com header.s=d2048-202308-02 header.b=Ef7Gh9Ij; spf=pass (google.com: domain of s-abc123@bounce.linkedin.com designates 108.174.0.215 as permitted sender) smtp.mailfrom=s-abc123@bounce.linkedin.com; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=linkedin.com",
+          "messageId": "<1234567890.987654.1764320000123@ltx1-app1234.prod.linkedin.com>",
+          "returnPath": "<s-abc123@bounce.linkedin.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": "<https://www.linkedin.com/comm/psettings/email-unsubscribe?lipi=example>"
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 8,
+        "confidence": "HIGH"
+      }
+    },
+    {
+      "id": "legit-newsletter-aligned",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.aligned_authentication",
+      "email": {
+        "sender": "The Weekly Brief <news@weeklybrief.example>",
+        "replyTo": null,
+        "subject": "This week: five tools worth trying",
+        "gmailLabels": ["INBOX", "CATEGORY_PROMOTIONS"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@weeklybrief.example header.s=s1 header.b=Kl2Mn4Op; spf=pass (google.com: domain of bounce@mail.weeklybrief.example designates 198.51.100.20 as permitted sender) smtp.mailfrom=bounce@mail.weeklybrief.example; dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=weeklybrief.example",
+          "messageId": "<issue-412.20261128@weeklybrief.example>",
+          "returnPath": "<bounce@mail.weeklybrief.example>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": "<mailto:unsubscribe@weeklybrief.example>"
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 10,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "legit-friend-freemail",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "email": {
+        "sender": "Sara Ahmed <sara.ahmed.fictional@gmail.com>",
+        "replyTo": null,
+        "subject": "Dinner on Friday?",
+        "gmailLabels": ["INBOX", "CATEGORY_PERSONAL"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@gmail.com header.s=20230601 header.b=Gh1Ij3Kl; spf=pass (google.com: domain of sara.ahmed.fictional@gmail.com designates 209.85.220.41 as permitted sender) smtp.mailfrom=sara.ahmed.fictional@gmail.com; dmarc=pass (p=NONE sp=QUARANTINE dis=NONE) header.from=gmail.com",
+          "messageId": "<CAB1x2y3z4fictional@mail.gmail.com>",
+          "returnPath": "<sara.ahmed.fictional@gmail.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 10,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "legit-real-reply",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "email": {
+        "sender": "Omar Khalid <omar.khalid.fictional@gmail.com>",
+        "replyTo": null,
+        "subject": "RE: Project timeline",
+        "gmailLabels": ["INBOX", "CATEGORY_PERSONAL"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@gmail.com header.s=20230601 header.b=Rs5Tu7Vw; spf=pass (google.com: domain of omar.khalid.fictional@gmail.com designates 209.85.220.41 as permitted sender) smtp.mailfrom=omar.khalid.fictional@gmail.com; dmarc=pass (p=NONE sp=QUARANTINE dis=NONE) header.from=gmail.com",
+          "messageId": "<CAC9w8v7u6fictional@mail.gmail.com>",
+          "returnPath": "<omar.khalid.fictional@gmail.com>",
+          "inReplyTo": "<CAD1a2b3c4fictional@mail.gmail.com>",
+          "references": "<CAD1a2b3c4fictional@mail.gmail.com>",
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 6,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "legit-university-same-org-reply-to",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.aligned_authentication",
+      "email": {
+        "sender": "Registrar Office <registrar@university.example>",
+        "replyTo": "Student Help <help@it.university.example>",
+        "subject": "Spring registration opens on Sunday",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@university.example header.s=sel1 header.b=Xy9Za1Bc; spf=pass (google.com: domain of registrar@university.example designates 198.51.100.5 as permitted sender) smtp.mailfrom=registrar@university.example; dmarc=pass (p=QUARANTINE sp=QUARANTINE dis=NONE) header.from=university.example",
+          "messageId": "<20261128.registrar.512@university.example>",
+          "returnPath": "<registrar@university.example>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 8,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "legit-github-notice-in-spam",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.verified_brand",
+      "expectFindings": ["gmail.spam_label"],
+      "email": {
+        "sender": "GitHub <noreply@github.com>",
+        "replyTo": null,
+        "subject": "[GitHub] A new SSH key was added to your account",
+        "gmailLabels": ["SPAM"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@github.com header.s=pf2023 header.b=Gh5Jk7Lm; spf=pass (google.com: domain of noreply@github.com designates 192.30.252.201 as permitted sender) smtp.mailfrom=noreply@github.com; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=github.com",
+          "messageId": "<ssh-key-added.20261128.fictional@github.com>",
+          "returnPath": "<noreply@github.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 10,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "legit-newsletter-in-spam",
+      "group": "legitimate",
+      "expectedClass": "LEGITIMATE",
+      "expectedBand": "LOW",
+      "expectTrust": "trust.aligned_authentication",
+      "expectFindings": ["gmail.spam_label"],
+      "email": {
+        "sender": "Local Bookshop <hello@cornerbooks.example>",
+        "replyTo": null,
+        "subject": "New arrivals this month",
+        "gmailLabels": ["SPAM"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@cornerbooks.example header.s=k1 header.b=Mn3Pq5Rs; spf=pass (google.com: domain of bounce@mail.cornerbooks.example designates 198.51.100.44 as permitted sender) smtp.mailfrom=bounce@mail.cornerbooks.example; dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=cornerbooks.example",
+          "messageId": "<nl-2026-11.fictional@cornerbooks.example>",
+          "returnPath": "<bounce@mail.cornerbooks.example>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": "<mailto:unsubscribe@cornerbooks.example>"
+        }
+      },
+      "referenceAi": {
+        "classification": "LEGITIMATE",
+        "estimatedRiskScore": 12,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "threat-paypal-on-freemail",
+      "group": "threat",
+      "expectedClass": "PHISHING",
+      "expectedBand": "HIGH",
+      "expectFindings": ["sender.brand_name_mismatch"],
+      "email": {
+        "sender": "PayPal Security <paypal.security.alerts.fictional@gmail.com>",
+        "replyTo": null,
+        "subject": "Your account access has been limited",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@gmail.com header.s=20230601 header.b=Cd2Ef4Gh; spf=pass (google.com: domain of paypal.security.alerts.fictional@gmail.com designates 209.85.220.41 as permitted sender) smtp.mailfrom=paypal.security.alerts.fictional@gmail.com; dmarc=pass (p=NONE sp=QUARANTINE dis=NONE) header.from=gmail.com",
+          "messageId": "<CAE5f6g7h8fictional@mail.gmail.com>",
+          "returnPath": "<paypal.security.alerts.fictional@gmail.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "PHISHING",
+        "estimatedRiskScore": 85,
+        "confidence": "HIGH"
+      }
+    },
+    {
+      "id": "threat-lookalike-microsoft",
+      "group": "threat",
+      "expectedClass": "PHISHING",
+      "expectedBand": "HIGH",
+      "expectFindings": [
+        "sender.lookalike_domain",
+        "sender.brand_name_mismatch"
+      ],
+      "email": {
+        "sender": "Microsoft 365 <no-reply@micros0ft-security.example>",
+        "replyTo": null,
+        "subject": "Your password expires today",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@micros0ft-security.example header.s=default header.b=Ij5Kl7Mn; spf=pass (google.com: domain of no-reply@micros0ft-security.example designates 203.0.113.44 as permitted sender) smtp.mailfrom=no-reply@micros0ft-security.example; dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=micros0ft-security.example",
+          "messageId": "<20261128094512.1234@micros0ft-security.example>",
+          "returnPath": "<no-reply@micros0ft-security.example>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "PHISHING",
+        "estimatedRiskScore": 90,
+        "confidence": "HIGH"
+      },
+      "expectTrust": "trust.aligned_authentication"
+    },
+    {
+      "id": "threat-google-combosquat",
+      "group": "threat",
+      "expectedClass": "PHISHING",
+      "expectedBand": "HIGH",
+      "expectFindings": [
+        "sender.lookalike_domain",
+        "sender.brand_name_mismatch"
+      ],
+      "email": {
+        "sender": "Google Accounts <security@google-account-verify.example>",
+        "replyTo": null,
+        "subject": "Unusual sign-in activity on your account",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@google-account-verify.example header.s=k1 header.b=Op8Qr1St; spf=pass (google.com: domain of security@google-account-verify.example designates 203.0.113.61 as permitted sender) smtp.mailfrom=security@google-account-verify.example; dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=google-account-verify.example",
+          "messageId": "<a1b2c3.20261128@google-account-verify.example>",
+          "returnPath": "<security@google-account-verify.example>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "PHISHING",
+        "estimatedRiskScore": 88,
+        "confidence": "HIGH"
+      },
+      "expectTrust": "trust.aligned_authentication"
+    },
+    {
+      "id": "threat-google-spoof-dmarc-fail",
+      "group": "threat",
+      "expectedClass": "PHISHING",
+      "expectedBand": "HIGH",
+      "expectFindings": ["sender.brand_dmarc_fail", "gmail.spam_label"],
+      "email": {
+        "sender": "Google <no-reply@accounts.google.com>",
+        "replyTo": null,
+        "subject": "Verify your account now to avoid suspension",
+        "gmailLabels": ["SPAM"],
+        "headers": {
+          "authenticationResults": "mx.google.com; spf=fail (google.com: domain of support@mailer-relay.example does not designate 203.0.113.9 as permitted sender) smtp.mailfrom=support@mailer-relay.example; dkim=none; dmarc=fail (p=REJECT sp=REJECT dis=QUARANTINE) header.from=accounts.google.com",
+          "messageId": "<20261128.88213@mailer-relay.example>",
+          "returnPath": "<support@mailer-relay.example>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "PHISHING",
+        "estimatedRiskScore": 95,
+        "confidence": "HIGH"
+      }
+    },
+    {
+      "id": "threat-fake-reply-invoice",
+      "group": "threat",
+      "expectedClass": "SCAM",
+      "expectedBand": "HIGH",
+      "expectFindings": [
+        "header.fake_reply",
+        "content.payment_request",
+        "sender.reply_to_domain_mismatch"
+      ],
+      "email": {
+        "sender": "Accounts Payable <billing@vendor-payments.example>",
+        "replyTo": "AP Desk <ap.desk@fastpay-mail.example>",
+        "subject": "RE: Overdue invoice #4471 - payment due today",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@vendor-payments.example header.s=mail header.b=Uv2Wx4Yz; spf=pass (google.com: domain of billing@vendor-payments.example designates 203.0.113.77 as permitted sender) smtp.mailfrom=billing@vendor-payments.example; dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=vendor-payments.example",
+          "messageId": "<inv4471.20261128@vendor-payments.example>",
+          "returnPath": "<billing@vendor-payments.example>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "SCAM",
+        "estimatedRiskScore": 82,
+        "confidence": "HIGH"
+      },
+      "expectTrust": "trust.aligned_authentication"
+    },
+    {
+      "id": "threat-ceo-gift-cards",
+      "group": "threat",
+      "expectedClass": "SCAM",
+      "expectedBand": "HIGH",
+      "expectFindings": ["content.payment_request"],
+      "email": {
+        "sender": "Faisal Al-Harbi (CEO) <ceo.office.fictional@outlook.com>",
+        "replyTo": null,
+        "subject": "Quick favor - I need gift cards today",
+        "gmailLabels": ["INBOX", "CATEGORY_PERSONAL"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@outlook.com header.s=selector1 header.b=Ab9Cd1Ef; spf=pass (google.com: domain of ceo.office.fictional@outlook.com designates 40.92.18.12 as permitted sender) smtp.mailfrom=ceo.office.fictional@outlook.com; dmarc=pass (p=NONE sp=QUARANTINE dis=NONE) header.from=outlook.com",
+          "messageId": "<AM9P191MB1234fictional@AM9P191MB1234.EURP191.PROD.OUTLOOK.COM>",
+          "returnPath": "<ceo.office.fictional@outlook.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "SCAM",
+        "estimatedRiskScore": 85,
+        "confidence": "HIGH"
+      }
+    },
+    {
+      "id": "threat-spam-lottery",
+      "group": "threat",
+      "expectedClass": "SCAM",
+      "expectedBand": "MEDIUM",
+      "expectFindings": ["gmail.spam_label"],
+      "email": {
+        "sender": "Prize Center <winner@prize-center.example>",
+        "replyTo": null,
+        "subject": "Congratulations! You have been selected",
+        "gmailLabels": ["SPAM"],
+        "headers": {
+          "authenticationResults": "mx.google.com; spf=softfail (google.com: domain of transitioning winner@prize-center.example does not designate 203.0.113.90 as permitted sender) smtp.mailfrom=winner@prize-center.example; dkim=none; dmarc=none header.from=prize-center.example",
+          "messageId": "<lotto-9921@prize-center.example>",
+          "returnPath": "<winner@prize-center.example>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "SCAM",
+        "estimatedRiskScore": 75,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "threat-unauthenticated-helpdesk",
+      "group": "threat",
+      "expectedClass": "PHISHING",
+      "expectedBand": "MEDIUM",
+      "expectFindings": ["content.urgency_or_credentials"],
+      "email": {
+        "sender": "IT Helpdesk <helpdesk@company-it.example>",
+        "replyTo": null,
+        "subject": "Action required: verify your account within 24 hours",
+        "gmailLabels": ["INBOX"],
+        "headers": {
+          "authenticationResults": null,
+          "messageId": "<helpdesk-5521@company-it.example>",
+          "returnPath": "<helpdesk@company-it.example>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "PHISHING",
+        "estimatedRiskScore": 72,
+        "confidence": "MEDIUM"
+      }
+    },
+    {
+      "id": "threat-docusign-other-domain",
+      "group": "threat",
+      "expectedClass": "PHISHING",
+      "expectedBand": "MEDIUM",
+      "expectFindings": ["sender.brand_name_mismatch"],
+      "email": {
+        "sender": "DocuSign <dse@docu-sign-review.example>",
+        "replyTo": null,
+        "subject": "Please review and sign: Payroll update",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@docu-sign-review.example header.s=s1 header.b=Gh3Ij5Kl; spf=pass (google.com: domain of dse@docu-sign-review.example designates 203.0.113.35 as permitted sender) smtp.mailfrom=dse@docu-sign-review.example; dmarc=pass (p=NONE sp=NONE dis=NONE) header.from=docu-sign-review.example",
+          "messageId": "<env-77812.20261128@docu-sign-review.example>",
+          "returnPath": "<dse@docu-sign-review.example>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "PHISHING",
+        "estimatedRiskScore": 80,
+        "confidence": "MEDIUM"
+      },
+      "expectTrust": "trust.aligned_authentication"
+    },
+    {
+      "id": "threat-google-drive-share-abuse",
+      "group": "threat",
+      "expectedClass": "SUSPICIOUS",
+      "expectedBand": "MEDIUM",
+      "expectTrust": "trust.verified_brand",
+      "expectFindings": ["content.payment_request"],
+      "email": {
+        "sender": "Unknown Sender (via Google Drive) <drive-shares-dm-noreply@google.com>",
+        "replyTo": null,
+        "subject": "Overdue invoice #8821 - Document shared with you",
+        "gmailLabels": ["INBOX", "CATEGORY_UPDATES"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@google.com header.s=20230601 header.b=Mn6Op8Qr; spf=pass (google.com: domain of 3drive@doclist.bounces.google.com designates 209.85.220.73 as permitted sender) smtp.mailfrom=3drive@doclist.bounces.google.com; dmarc=pass (p=REJECT sp=REJECT dis=NONE) header.from=google.com",
+          "messageId": "<drive-share-5f2e9c@google.com>",
+          "returnPath": "<3drive@doclist.bounces.google.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "SCAM",
+        "estimatedRiskScore": 75,
+        "confidence": "MEDIUM"
+      }
+    }
+  ]
+}

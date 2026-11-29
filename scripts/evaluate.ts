@@ -7,8 +7,8 @@ import OpenAI from "openai";
 import { zodTextFormat } from "openai/helpers/zod";
 import { runDeterministicChecks } from "../lib/analysis/deterministic";
 import {
+  computeVerdict,
   deterministicContribution,
-  finalRiskScore,
 } from "../lib/analysis/scoring";
 import { calculateEvaluationMetrics } from "../lib/analysis/evaluation";
 import { analysisResponseSchema } from "../lib/analysis/schema";
@@ -181,10 +181,11 @@ async function main() {
         );
         if (!result.output_parsed) throw new Error("INVALID_OUTPUT");
         predicted = result.output_parsed.classification;
-        score = finalRiskScore(
-          result.output_parsed.estimatedRiskScore,
-          deterministicContribution(deterministic.findings),
-        );
+        score = computeVerdict({
+          ai: result.output_parsed,
+          findings: deterministic.findings,
+          trustSignals: deterministic.trustSignals,
+        }).score;
       } else {
         const contribution = deterministicContribution(deterministic.findings);
         score = Math.min(100, contribution * 2);

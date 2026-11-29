@@ -3,6 +3,7 @@ export function disconnectedCredentialState() {
     accessTokenEncrypted: null,
     refreshTokenEncrypted: null,
     tokenExpiresAt: null,
+    grantedScopes: "",
     status: "DISCONNECTED" as const,
     monitoringEnabled: false,
     watchExpiresAt: null,

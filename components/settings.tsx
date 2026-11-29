@@ -146,7 +146,10 @@ export function SettingsView({
           <h3>Coming in later phases</h3>
           <ul>
             <li>One real Gmail connection per user</li>
-            <li>Automatic scanning and custom Gmail warning labels</li>
+            <li>
+              Automatic scanning with warnings in MailShield, never Gmail
+              changes
+            </li>
             <li>A Gmail sidebar add-on linking to full reports</li>
             <li>High-risk alerts delivered with Resend</li>
           </ul>

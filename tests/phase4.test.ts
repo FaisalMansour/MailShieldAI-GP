@@ -2,14 +2,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   decodePush,
-  desiredLabel,
-  hasModifyScope,
-  labelChanges,
   newerHistory,
   notificationDisposition,
   addedMessageIds,
   recoveryDue,
-  resolveMailShieldLabels,
   watchNeedsRenewal,
 } from "../lib/gmail/monitor-core";
 import { verifyPushAuth } from "../lib/gmail/push-auth";
@@ -111,47 +107,6 @@ test("daily watch renewal and scheduled continuation use bounded times", () => {
   assert.equal(
     recoveryDue(new Date("2026-09-30T11:55:00Z"), 15, true, now),
     true,
-  );
-});
-
-test("MailShield labels reuse existing user labels and create only missing labels", async () => {
-  const labels = [
-    { id: "medium", name: "MailShield - Medium Risk", type: "user" },
-  ];
-  const created: string[] = [];
-  const result = await resolveMailShieldLabels(
-    async () => labels,
-    async (name) => {
-      created.push(name);
-      return "high";
-    },
-  );
-  assert.deepEqual(result, { mediumLabelId: "medium", highLabelId: "high" });
-  assert.deepEqual(created, ["MailShield - High Risk"]);
-});
-
-test("only Gmail modify enables labels and correction removes only MailShield labels", () => {
-  assert.equal(
-    hasModifyScope("https://www.googleapis.com/auth/gmail.readonly"),
-    false,
-  );
-  assert.equal(
-    hasModifyScope(
-      "https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/gmail.modify",
-    ),
-    true,
-  );
-  assert.equal(desiredLabel("LOW", false), null);
-  assert.equal(desiredLabel("MEDIUM", false), "MEDIUM");
-  assert.equal(desiredLabel("HIGH", false), "HIGH");
-  assert.equal(desiredLabel("HIGH", true), null);
-  assert.deepEqual(
-    labelChanges(["INBOX", "user-other", "medium"], "medium", "high", "high"),
-    { addLabelIds: ["high"], removeLabelIds: ["medium"] },
-  );
-  assert.deepEqual(
-    labelChanges(["INBOX", "user-other", "high"], "medium", "high", null),
-    { addLabelIds: [], removeLabelIds: ["high"] },
   );
 });
 

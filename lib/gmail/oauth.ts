@@ -4,18 +4,10 @@ import { google } from "googleapis";
 import { CodeChallengeMethod } from "google-auth-library";
 import { appOrigin, requireEnv } from "../server-env";
 import { decryptSecret, encryptSecret, safeEqual } from "../token-crypto";
-import {
-  GMAIL_METADATA_SCOPE,
-  GMAIL_MODIFY_SCOPE,
-  GMAIL_READONLY_SCOPE,
-} from "./scopes";
+import { GMAIL_METADATA_SCOPE, GMAIL_READONLY_SCOPE } from "./scopes";
 
-export {
-  GMAIL_METADATA_SCOPE,
-  GMAIL_MODIFY_SCOPE,
-  GMAIL_READONLY_SCOPE,
-} from "./scopes";
-/** Default connection scope: headers and labels only, never message bodies. */
+export { GMAIL_METADATA_SCOPE, GMAIL_READONLY_SCOPE } from "./scopes";
+/** Monitoring connection scope: message headers only, never message bodies. */
 export const GMAIL_SCOPE = GMAIL_METADATA_SCOPE;
 export const OAUTH_COOKIE = "mailshield_gmail_oauth";
 export interface OAuthCookie {
@@ -23,7 +15,6 @@ export interface OAuthCookie {
   state: string;
   verifier: string;
   expiresAt: number;
-  upgrade?: boolean;
   /** Present only for a one-time, user-approved deep check of a single email. */
   deepCheck?: { emailId: string; consentAt: number };
 }
@@ -40,19 +31,23 @@ function pkce() {
   const challenge = createHash("sha256").update(verifier).digest("base64url");
   return { state, verifier, challenge };
 }
-export function beginOAuth(userId: string, upgrade = false) {
+/**
+ * Header-only monitoring connection.
+ * include_granted_scopes false: the token carries only gmail.metadata, even if
+ * the user granted gmail.readonly to MailShield earlier for a deep check.
+ */
+export function beginOAuth(userId: string) {
   const { state, verifier, challenge } = pkce();
   const payload: OAuthCookie = {
     userId,
     state,
     verifier,
     expiresAt: Date.now() + 10 * 60_000,
-    upgrade,
   };
   const url = oauthClient().generateAuthUrl({
     access_type: "offline",
-    scope: [upgrade ? GMAIL_MODIFY_SCOPE : GMAIL_METADATA_SCOPE],
-    include_granted_scopes: true,
+    scope: [GMAIL_METADATA_SCOPE],
+    include_granted_scopes: false,
     prompt: "consent",
     state,
     code_challenge: challenge,

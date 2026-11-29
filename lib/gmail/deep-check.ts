@@ -7,7 +7,6 @@ import { analyzeStoredEmail } from "../analysis/analyze";
 import { oauthClient } from "./oauth";
 import { parseGmailMessage } from "./parser";
 import { deepCheckScopeError } from "./scopes";
-import { syncEmailLabel } from "./labels";
 
 /** Loads a Gmail email that the user may deep check, or throws. */
 export async function deepCheckTarget(userId: string, emailId: string) {
@@ -86,7 +85,6 @@ export async function runDeepCheck(input: {
         consentAt: input.consentAt,
       },
     });
-    await syncEmailLabel(input.userId, target.emailId).catch(() => {});
     return report;
   } finally {
     client.setCredentials({});

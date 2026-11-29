@@ -22,14 +22,18 @@ MailShield AI detects phishing in Gmail.
    - only the report is stored (`AnalysisReport.analysisScope = "DEEP_CHECK"`, `deepCheckConsentAt`).
 3. **Never** store Gmail email bodies, links, or attachment names from monitoring. `StoredEmail.contentScope = "HEADERS_ONLY"` for Gmail rows.
 4. **Never** log email content, subjects, or OAuth tokens.
-5. **Do not revoke** the deep-check token via `oauth2.googleapis.com/revoke`. Google's revoke can remove the app's entire grant for the user, which would also kill header-only monitoring. The token is never persisted and expires on its own.
+5. **Do not revoke** the deep-check token via `oauth2.googleapis.com/revoke`. Google's revoke can remove the app's entire grant for the user, which would also kill header-only monitoring. The token is never persisted and expires on its own. (The only deliberate revoke is **Disconnect**, and **Revoke and reconnect** for legacy broad grants, where removing the whole grant is the goal.)
 6. A token that includes `gmail.metadata` cannot fetch `format: "full"` (Google rejects it). Keep the deep-check token separate (`deepCheckScopeError` in `lib/gmail/scopes.ts`).
+7. **No Gmail write scopes.** MailShield never requests `gmail.modify` or any scope that can change, send, or delete mail. The monitoring connection must hold `gmail.metadata` and nothing broader; a connection holding `gmail.readonly`, `gmail.modify`, or full mail access is legacy and is paused until it is revoked and reconnected. Users are warned in the app and by privacy-minimal alert emails (Task B1.5), never by changing their mailbox.
 
 ## 3. Current state (as of 2026-11-28)
 
-- `main` on GitHub is at commit `4ebe463` (Gmail Pub/Sub monitoring + labels). It is deployed to Vercel production.
-- Production Neon database has all migrations up to `20260930200000_phase4_gmail_monitoring` applied.
-- **Implemented but NOT committed** in the working tree (do not discard these):
+- **Tasks A2 and A3 are done.** `main` is at commit `278b01f` (header-only access + deep check), deployed to Vercel production. All migrations up to `20261128120000_header_only_deep_check` are applied to production. The human ran the A3 live test.
+- Part B is in progress. B1 is built in the working tree (not committed yet).
+- **Part C: C1 and C2 are built in the working tree (not committed yet).** Migration `20261128180000_trust_signals_gmail_labels` is not applied to production yet. Live run 2026-11-29 (deepseek-flash, 24 cases × 3): 0 false positives, threat recall 0.9 (missed `threat-google-drive-share-abuse`, scored 27 because the full brand credit cancelled the risk), score spread ≤ 10, about $0.0018 per email, 5.9 s mean latency. Fixed by shrinking brand trust to −5 when risk evidence exists; that case now scores 47 (MEDIUM) with the same AI answer.
+- **Production data was reset on 2026-11-28:** every table except `_prisma_migrations` was emptied, and the one stored Google grant was revoked. Everyone signs up again from scratch. A copy of the old data is in the Neon branch `backup-before-reset-2026-11-28` (`br-young-union-b2elc8zz`, no compute); delete it when no longer needed.
+- The list below is the state before A2 and is kept for history.
+- **Implemented but NOT committed** before A2 (now committed in `278b01f`):
   - `lib/gmail/scopes.ts`, `lib/gmail/deep-check.ts`, `app/api/gmail/deep-check/route.ts`
   - header-only parser (`parseGmailMetadata`, `METADATA_HEADERS` in `lib/gmail/parser.ts`)
   - header-only sync (`lib/gmail/sync.ts`), deep-check branch in `app/api/gmail/callback/route.ts`
@@ -59,17 +63,19 @@ MailShield AI detects phishing in Gmail.
 
 ## 5. Open decisions (ASK the human if a task depends on them)
 
-1. **Warning labels:** keep the optional `gmail.modify` upgrade (adds "MailShield - Medium/High Risk" labels in Gmail but grants broad permissions), or remove it for a strict header-only story. Current default: keep as opt-in.
-2. Confirm that `DATABASE_URL` in `.env.local` (`ep-crimson-art-…`, eu-central-1) is the same Neon endpoint as Vercel production.
+1. ~~**Warning labels:** keep the optional `gmail.modify` upgrade, or remove it.~~ **Decided 2026-11-28: remove `gmail.modify` completely** (privacy is the priority). Warnings move to alert emails sent by MailShield itself (Task B1.5).
+2. ~~Confirm that `DATABASE_URL` in `.env.local` is the same Neon endpoint as Vercel production.~~ **Confirmed 2026-11-28** (`ep-crimson-art-…`, eu-central-1).
+3. ~~**Alert email sender (B1.5).**~~ **Decided 2026-11-28:** the human owns no domain, so alerts are sent through Gmail SMTP from a dedicated MailShield Gmail account (free, 500 emails/day). If a domain is added later (for example a free GitHub Student Pack domain), switch to Resend with SPF, DKIM, and DMARC.
 
 ---
 
 # Part A: get the current build live
 
 ### Task A1 (HUMAN, console setup; the agent must not do this)
+
 The human does these steps; the agent may only explain them if asked.
 
-1. **Google Cloud → Google Auth Platform → Data Access:** add the scopes `gmail.metadata`, `gmail.readonly`, and `gmail.modify`. Keep the app in **Testing** and add test users.
+1. **Google Cloud → Google Auth Platform → Data Access:** add the scopes `gmail.metadata` and `gmail.readonly` (after B1 ships, remove `gmail.modify` from Data Access). Keep the app in **Testing** and add test users.
 2. Enable the Gmail API and Pub/Sub API. Link billing and set a $1 budget alert.
 3. **Pub/Sub:**
    - Create the topic `mailshield-gmail` and grant **Pub/Sub Publisher** to `gmail-api-push@system.gserviceaccount.com`.
@@ -87,6 +93,7 @@ The human does these steps; the agent may only explain them if asked.
 5. **Scheduler:** Google Cloud Scheduler or cron-job.org sends a `POST` to `https://<domain>/api/gmail/maintenance` every 15 minutes with the header `Authorization: Bearer <MONITORING_CRON_SECRET>`.
 
 ### Task A2: ship the header-only and deep-check build
+
 1. Run all checks from §4 and fix only genuine issues.
 2. Run `npx prisma migrate status`, show the result, and **ASK** the human to confirm the target database. After confirmation, run `npx prisma migrate deploy`.
 3. **ASK** before committing. Then commit everything except the folders listed in §3, and push to `main`.
@@ -96,19 +103,20 @@ The human does these steps; the agent may only explain them if asked.
 **Done when:** the migration is applied, the commit is on `main`, and the Vercel status is `success`.
 
 ### Task A3 (HUMAN, live test)
+
 The agent gives the human this checklist and waits for results:
 
-| # | Action | Expected |
-|---|---|---|
-| 1 | Disconnect Gmail, then Connect Gmail | The consent screen says "View your email message metadata … but not the email body" |
-| 2 | Enable AI consent, then click **Enable monitoring** | Monitoring is enabled and a watch expiry date is shown |
-| 3 | Send yourself an email with the subject `RE: urgent invoice` | It appears within about 1 minute without pressing Sync. The body area says "Header-only mode" |
-| 4 | Open the report | "Content analyzed: Headers only", and the `header.fake_reply` finding is present |
-| 5 | Tick the agreement, then click **Allow and run deep check** | A separate Google prompt appears, then "Deep check complete", and the report shows "Deep check". The body is still not shown |
-| 6 | Start a deep check, then press Cancel at Google | "You did not allow one-time read access…" |
-| 7 | Open the diagnostics page | The push notification and the sync run are listed |
-| 8 | Neon SQL: `select "contentScope", length("plainTextBody") from "StoredEmail" order by "importedAt" desc limit 5;` | `HEADERS_ONLY`, `0` |
-| 9 | After 15 minutes, check the scheduler history | The maintenance call returned HTTP 200 |
+| #   | Action                                                                                                            | Expected                                                                                                                     |
+| --- | ----------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- |
+| 1   | Disconnect Gmail, then Connect Gmail                                                                              | The consent screen says "View your email message metadata … but not the email body"                                          |
+| 2   | Enable AI consent, then click **Enable monitoring**                                                               | Monitoring is enabled and a watch expiry date is shown                                                                       |
+| 3   | Send yourself an email with the subject `RE: urgent invoice`                                                      | It appears within about 1 minute without pressing Sync. The body area says "Header-only mode"                                |
+| 4   | Open the report                                                                                                   | "Content analyzed: Headers only", and the `header.fake_reply` finding is present                                             |
+| 5   | Tick the agreement, then click **Allow and run deep check**                                                       | A separate Google prompt appears, then "Deep check complete", and the report shows "Deep check". The body is still not shown |
+| 6   | Start a deep check, then press Cancel at Google                                                                   | "You did not allow one-time read access…"                                                                                    |
+| 7   | Open the diagnostics page                                                                                         | The push notification and the sync run are listed                                                                            |
+| 8   | Neon SQL: `select "contentScope", length("plainTextBody") from "StoredEmail" order by "importedAt" desc limit 5;` | `HEADERS_ONLY`, `0`                                                                                                          |
+| 9   | After 15 minutes, check the scheduler history                                                                     | The maintenance call returned HTTP 200                                                                                       |
 
 If anything fails, debug that failure before starting Part B.
 
@@ -116,20 +124,39 @@ If anything fails, debug that failure before starting Part B.
 
 # Part B: build the roadmap (in order)
 
-### Task B1: strict header-only enforcement (about ½ day)
-- If a `GmailConnection.grantedScopes` contains `gmail.readonly` (a legacy connection):
-  - pause automatic monitoring for it,
-  - show a workspace banner: "Your Gmail connection uses an older, broader permission. Reconnect to switch to header-only access.", with a Reconnect button.
-- Keep `gmail.modify` allowed (per open decision 1), and show its warning text next to the label status.
+### Task B1: strict header-only enforcement and removal of `gmail.modify` (about 1 day)
+
+- **Remove Gmail warning labels:** delete `lib/gmail/labels.ts`, the `/api/gmail/upgrade` route, the `upgrade` OAuth flow, the label helpers in `monitor-core.ts`, and all label UI. Leave the old label columns in the schema (dropping them is a later cleanup migration). Labels already applied in users' Gmail stay until the user deletes them; MailShield can no longer remove them.
+- **Scope gate:** monitoring and sync run only when the connection holds `gmail.metadata` and no broad scope (`gmail.readonly`, `gmail.modify`, `https://mail.google.com/`). A legacy broad connection:
+  - has automatic monitoring paused (`monitoringError = "LEGACY_GMAIL_SCOPE"`), and push, maintenance, and manual sync refuse it,
+  - shows a workspace banner: "Your Gmail connection uses an older, broader permission. Reconnect to switch to header-only access.", with a **Revoke and reconnect** button that revokes the old grant at Google and starts a fresh header-only connect.
+- The connect flow uses `include_granted_scopes: false`, and the callback stores only the scopes on the new token (no merging with old scopes), so a past deep-check grant can never widen the monitoring token.
 - Add `scripts/purge-legacy-bodies.ts`:
   - The default is a dry run that prints counts only.
-  - With `--confirm`, it blanks `plainTextBody` and `extractedLinks` and deletes `EmailAttachment` rows, for `StoredEmail` rows where `source = GMAIL` and `contentScope = 'FULL'`.
+  - With `--confirm`, it blanks `plainTextBody` and `extractedLinks`, deletes `EmailAttachment` rows, and sets `contentScope = 'HEADERS_ONLY'`, for `StoredEmail` rows where `source = GMAIL` and `contentScope = 'FULL'`.
+  - Running it against production is a **ASK** step.
 - Tests for the scope gate.
 
+### Task B1.5: privacy-minimal alert emails (about 1½ days)
+
+> **Shelved 2026-11-28** by the human. Do not start until asked. Focus moved to analysis accuracy.
+
+- **HUMAN:** create a new Gmail account used only for alerts (for example `mailshield.alerts@gmail.com`), turn on 2-Step Verification, create an app password, and set `ALERT_SMTP_USER` and `ALERT_SMTP_APP_PASSWORD` in Vercel. Never commit or log them.
+- Send with `nodemailer` through `smtp.gmail.com:465` (TLS). Keep the sender behind a small interface so Resend can replace it later without other changes.
+- Opt-in per user, off by default. Sends for HIGH risk by default; MEDIUM is optional. Recipient is the connected mailbox only.
+- **The alert contains only:** risk level, sender **domain**, and received time. **Never** the subject, body, sender local part, links, or attachment names. **No clickable links**; the text says "Open MailShield from your bookmarks" and "MailShield alerts never contain links."
+- At most one alert per email, at most 5 per hour per user; extra alerts are combined into one summary.
+- **Loop guard:** monitoring skips MailShield's own alerts (the From address equals `ALERT_SMTP_USER`, the `X-MailShield-Alert` header is present, and DKIM passes for `gmail.com`). They are never stored or analyzed.
+- **Anti-spoofing note:** anyone can register a look-alike Gmail address, so the in-app settings show the exact alert address and tell users to trust only that one.
+- A send failure never fails the analysis. Never log the recipient address or alert body.
+- Add the email provider to the subprocessor table in B6, and to the B2 access log as `ALERT_EMAIL_SENT`.
+- Tests: alert body contains no subject, no local part, and no URL; the loop guard; the rate limit.
+
 ### Task B2: user-visible access log (1–2 days)
+
 - **Prisma model `AccessEvent`:**
   - `id`, `userId`
-  - `action` enum: `GMAIL_HEADERS_FETCHED`, `DEEP_CHECK_CONSENTED`, `DEEP_CHECK_MESSAGE_READ`, `AI_ANALYSIS_SENT`, `GMAIL_LABEL_CHANGED`, `MONITORING_ENABLED`, `MONITORING_DISABLED`, `GMAIL_CONNECTED`, `GMAIL_DISCONNECTED`, `DATA_DELETED`
+  - `action` enum: `GMAIL_HEADERS_FETCHED`, `DEEP_CHECK_CONSENTED`, `DEEP_CHECK_MESSAGE_READ`, `AI_ANALYSIS_SENT`, `ALERT_EMAIL_SENT`, `MONITORING_ENABLED`, `MONITORING_DISABLED`, `GMAIL_CONNECTED`, `GMAIL_DISCONNECTED`, `DATA_DELETED`
   - `trigger` enum: `USER`, `MONITORING`, `PUSH`, `MAINTENANCE`
   - `messageRef`: sha256 of `gmailMessageId + userId`, never the raw ID
   - `senderDomain`
@@ -140,13 +167,14 @@ If anything fails, debug that failure before starting Part B.
   - every Gmail header fetch
   - the deep-check read
   - every AI provider call
-  - every label change
+  - every alert email sent
   - connect, disconnect, monitoring on/off, and data deletion
 - **Never** log content, subjects, or tokens.
 - `/activity` page: the last 200 events, with filters and CSV export.
 - Migration and tests. The tests must prove `logAccess` never receives content.
 
 ### Task B3: the external AI never sees raw content (about 2 days)
+
 - `lib/privacy/redact.ts` replaces:
   - names after greetings → `[NAME]`
   - email addresses → `[EMAIL]`
@@ -164,6 +192,7 @@ If anything fails, debug that failure before starting Part B.
 - Tests with realistic phishing fixtures. Assert that the provider input never contains an unredacted email address or number from the fixture.
 
 ### Task B4: sender intelligence (3–4 days)
+
 1. **Prisma `SenderProfile`:**
    - fields: `userId`, `address`, `domain`, `displayName`, `firstSeenAt`, `lastSeenAt`, `messageCount`, `lastReceivedHost`
    - unique on (`userId`, `address`)
@@ -182,6 +211,7 @@ If anything fails, debug that failure before starting Part B.
 4. Pass the results to the AI as `senderIntel`. Tests use mocked RDAP and DNS.
 
 ### Task B5: privacy settings page (2–3 days)
+
 - `/settings/privacy` backed by a per-user `PrivacySettings` model:
   - `monitoringMode`: `OFF` or `HEADERS_ONLY`
   - `aiLevel`: `RULES_ONLY` (no external AI call) or `FINDINGS` (default)
@@ -198,6 +228,7 @@ If anything fails, debug that failure before starting Part B.
 - Tests for every enforcement point.
 
 ### Task B6: public trust page (about 1 day)
+
 - A public `/security` page (no login needed), in plain language, covering:
   - what is read: `gmail.metadata` by default, and the deep check only with consent
   - what is stored
@@ -205,12 +236,13 @@ If anything fails, debug that failure before starting Part B.
   - data locations
   - encryption
   - how to disconnect and delete
-  - a subprocessor table: Vercel, Neon, Google Cloud Pub/Sub, DeepSeek
+  - a subprocessor table: Vercel, Neon, Google Cloud Pub/Sub, DeepSeek, and Google (Gmail SMTP for alert emails)
   - an inline SVG data-flow diagram that works in light and dark themes
 - `public/.well-known/security.txt` with a contact placeholder for the human to fill in.
 - Link `/security` from the sign-in page and the footer.
 
 ### Task B7: self-hosted AI option (about 2 days, plus GPU hosting)
+
 - `AI_PROVIDER="selfhosted"`, configured with `SELFHOSTED_BASE_URL`, `SELFHOSTED_MODEL`, and an optional `SELFHOSTED_API_KEY`.
 - vLLM may not support the Responses API. Use Chat Completions with a JSON-schema `response_format`, and fall back to strict JSON parsing with the existing zod schema.
 - Extend `scripts/evaluate.ts` to compare two providers on the same dataset. Report:
@@ -220,6 +252,63 @@ If anything fails, debug that failure before starting Part B.
   - mean latency
 - README: vLLM setup notes for Qwen3.8-27B and Gemma 4 31B (verify current model names and licenses before writing).
 
+---
+
+# Part C: analysis accuracy (current focus, started 2026-11-28)
+
+**Why:** a real Google email scored 53%. The score was `0.75 × AI + rule points`: header-only analysis made the AI hedge around 70, nothing could subtract risk, and Gmail's own authentication result was ignored unless it failed.
+
+**Principles (apply to every AI provider, now and later):**
+
+- The AI never decides alone. Code extracts facts and trust signals, applies fixed rules, verifies the AI's evidence, and computes the final score.
+- **Uncertainty lowers confidence, never raises risk.** An UNCERTAIN or low-confidence AI answer contributes little to the score.
+- Trust signals subtract risk; risk signals add it. "Not listed" or "unknown" never lowers risk.
+- Every provider gets the same scoped input, the same playbooks, and the same output schema, and passes through the same verifier and scorer.
+- Measure every change on the evaluation set before trusting it.
+
+### Task C1: header-only evaluation set and metrics (about 1 day)
+
+- `evaluation/header-only-cases.json`: fictional but realistic header sets. Legitimate mail from major brands (Google, Microsoft, GitHub, Apple, Amazon, PayPal, banks, newsletters) and threats (look-alike domains, brand names on free mail, DMARC failures, fake replies, reply-to diversion, Gmail spam label). Each case has an expected class and an expected severity band.
+- `tests/accuracy.test.ts` runs rules and scoring on every case with recorded AI stubs, including a worst-case "hedging" AI (UNCERTAIN, 70, low confidence). It fails if any verified legitimate case is not LOW or any clear threat is LOW.
+- `scripts/evaluate-headers.ts` runs the live provider on the same cases (exactly the production input, prompt, and scoring through `lib/analysis/provider-core.ts`) and prints false-positive rate, threat recall, class accuracy, and score spread (`--repeat N`). It writes nothing to the database. Running it costs API credits: **ASK** first. `--reference` runs free with the recorded reference answers.
+
+### Task C2: trusted authentication, Gmail labels, signed scoring, verified-sender gate (about 2 days)
+
+- Trust only the **top** `Authentication-Results` header, only when its authserv-id is `mx.google.com` and the email came from Gmail (never for EML uploads). Parse DMARC, DKIM `header.d`, SPF `smtp.mailfrom`, and `header.from`.
+- Compare domains by **organizational domain** (Public Suffix List, `tldts`), including the reply-to check.
+- Store Gmail **system** labels (`INBOX`, `SPAM`, `IMPORTANT`, `CATEGORY_*`; never user label IDs) on Gmail rows. `SPAM` is weak context: a LOW finding when the sender passed DMARC (Gmail often misfiles wanted mail), MEDIUM only when the sender is not verified. It never decides a verdict alone.
+- **Evasion hardening** (tests in `tests/accuracy.test.ts`, "evasion:"):
+  - Authentication-Results is parsed into RFC 8601 result segments with comments and quoted strings removed. Attacker text that Gmail echoes, such as an envelope address `dmarc=pass@evil`, can never be read as a result. Two DMARC results are ambiguous and never a pass. Trust requires Gmail's `header.from`.
+  - The From address is the last angle address outside quotes and comments: `"Google <no-reply@google.com>" <x@evil>` is `evil`.
+  - `sender.from_mismatch` (HIGH): our From domain disagrees with the domain Gmail evaluated.
+  - Brand names in display names are also matched after normalization: look-alike Cyrillic/Greek letters, invisible characters, math letters, spacing, digits. A disguised match is HIGH.
+- **Trust signals** (stored in `AnalysisReport.trustSignals`, subtract points): `trust.verified_brand` (aligned DMARC pass from Gmail, domain on the curated brand list; −25, or −5 when a MEDIUM/HIGH risk finding exists, because real services relay content written by anyone) and `trust.aligned_authentication` (aligned DMARC pass, non-free-mail domain). DMARC pass on a free-mail domain (gmail.com, outlook.com, …) earns no trust: it only proves a real free mailbox.
+- **New risk checks:** `sender.brand_name_mismatch` (a brand name in the display name, but the sender domain is not the brand's), `auth.dmarc_fail_trusted` (Gmail reports a DMARC fail).
+- **Scoring `hybrid-2.0.0`:** `AI part + risk points (≤ 40) − trust points (≤ 25)`. The AI part is capped when the AI answers UNCERTAIN, LEGITIMATE, SPAM, or LOW confidence.
+- **Gate:** a verified brand with no MEDIUM/HIGH risk findings, and no HIGH-confidence threat verdict from the AI, is capped at score 15 (LOW).
+- Prompt `1.2.0`: a risk-score rubric, the uncertainty rule, and trust signals as input. Bump `CHECK_VERSION`.
+- Migration (adds `StoredEmail.gmailLabels`, `AnalysisReport.trustSignals`): **ASK** before deploying to production.
+
+### Task C2.5: reputation sources (about 2 days, after B4)
+
+- Every email (free, local, private): Spamhaus DBL over DNS (free DQS key), and a local copy of the abuse.ch feeds refreshed by the daily Vercel cron.
+- Risky cases only (preliminary score ≥ 25 or AI UNCERTAIN): Google Safe Browsing (domains; URLs in deep checks), VirusTotal domain report, and an optional MISP/OpenCTI connector (`MISP_URL`, `MISP_API_KEY`).
+- A match adds a named HIGH finding; no match changes nothing; a timeout or failure never blocks the analysis. Never flag shared platforms (gmail.com, sharepoint.com, …). Only domains leave MailShield, never addresses or content. Check each source's terms first.
+
+### Task C3: playbooks and indicator checklists (about 2–3 days)
+
+- Route each email to a playbook: credential phishing, payment/BEC, brand impersonation, malware delivery, security/transactional notice, newsletter, personal.
+- The AI answers a fixed checklist per playbook (`present` / `absent` / `unknown`, with an exact quote). Code computes the score from fixed weights; `unknown` adds 0.
+
+### Task C4: verifier and consistency rules (about 1 day)
+
+- Drop AI evidence whose quote is not found verbatim in the input, and any BODY/URL/ATTACHMENT evidence in header-only mode. Enforce consistency (for example, no LEGITIMATE classification with a HIGH score).
+
+### Task C5: provider contract and two-model consensus (about 2 days; replaces B7's comparison part)
+
+- One provider interface, one scoped input, one schema. Optional second provider: if both agree, raise confidence; if they disagree, return UNCERTAIN and recommend human review.
+
 ### Later (do not start without the human)
+
 - A Gmail add-on using `gmail.addons.current.message.readonly` for in-Gmail deep checks.
 - Google OAuth verification and a CASA assessment, needed before more than 100 users.

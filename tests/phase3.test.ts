@@ -5,8 +5,8 @@ import {
   parseAuthenticationResults,
 } from "../lib/analysis/deterministic";
 import {
+  computeVerdict,
   deterministicContribution,
-  finalRiskScore,
   severityForScore,
 } from "../lib/analysis/scoring";
 import { analysisResponseSchema } from "../lib/analysis/schema";
@@ -184,7 +184,18 @@ test("scoring uses documented boundaries", () => {
   assert.equal(severityForScore(40), "MEDIUM");
   assert.equal(severityForScore(69), "MEDIUM");
   assert.equal(severityForScore(70), "HIGH");
-  assert.equal(finalRiskScore(100, 40), 100);
+  assert.equal(
+    computeVerdict({
+      ai: {
+        classification: "PHISHING",
+        estimatedRiskScore: 100,
+        confidence: "HIGH",
+      },
+      findings: runDeterministicChecks(base).findings,
+      trustSignals: [],
+    }).score,
+    100,
+  );
   assert(
     deterministicContribution(runDeterministicChecks(base).findings) <= 40,
   );

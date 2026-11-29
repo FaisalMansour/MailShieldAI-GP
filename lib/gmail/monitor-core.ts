@@ -73,32 +73,6 @@ export function addedMessageIds(
   ];
 }
 
-export function hasModifyScope(scopes: string) {
-  return scopes
-    .split(/\s+/)
-    .includes("https://www.googleapis.com/auth/gmail.modify");
-}
-
-export function desiredLabel(
-  severity: "LOW" | "MEDIUM" | "HIGH",
-  corrected: boolean,
-) {
-  return corrected || severity === "LOW" ? null : severity;
-}
-
-export function labelChanges(
-  current: string[],
-  mediumId: string,
-  highId: string,
-  desired: string | null,
-) {
-  const ours = [mediumId, highId];
-  return {
-    addLabelIds: desired && !current.includes(desired) ? [desired] : [],
-    removeLabelIds: ours.filter((id) => id !== desired && current.includes(id)),
-  };
-}
-
 export function watchNeedsRenewal(expiresAt: Date | null, now = new Date()) {
   return !expiresAt || expiresAt.getTime() < now.getTime() + 48 * 3600_000;
 }
@@ -114,33 +88,4 @@ export function recoveryDue(
     !lastAt ||
     lastAt.getTime() < now.getTime() - intervalMinutes * 60_000
   );
-}
-
-export async function resolveMailShieldLabels(
-  list: () => Promise<
-    Array<{ id?: string | null; name?: string | null; type?: string | null }>
-  >,
-  create: (name: string) => Promise<string>,
-) {
-  let labels = await list();
-  async function one(name: string) {
-    const existing = labels.find(
-      (label) => label.name === name && label.type === "user" && label.id,
-    );
-    if (existing?.id) return existing.id;
-    try {
-      return await create(name);
-    } catch (error) {
-      labels = await list();
-      const concurrent = labels.find(
-        (label) => label.name === name && label.type === "user" && label.id,
-      );
-      if (concurrent?.id) return concurrent.id;
-      throw error;
-    }
-  }
-  return {
-    mediumLabelId: await one("MailShield - Medium Risk"),
-    highLabelId: await one("MailShield - High Risk"),
-  };
 }
