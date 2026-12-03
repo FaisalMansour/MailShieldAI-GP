@@ -25,6 +25,7 @@ import {
 } from "../lib/analysis/brands";
 import { isTrustedAuthentication } from "../lib/analysis/sender-trust";
 import { buildProviderInput } from "../lib/analysis/provider-core";
+import { isInconclusiveHeaderCheck } from "../lib/analysis/inconclusive";
 
 const dataset = JSON.parse(
   readFileSync("evaluation/header-only-cases.json", "utf8"),
@@ -444,4 +445,108 @@ test("a verified brand used as a relay for risky content keeps only a small trus
   assert.equal(verdict.trustPoints, 5);
   assert.equal(verdict.gate, null);
   assert.equal(verdict.severity, "MEDIUM");
+});
+
+/* Brand named in the subject by a sender the brand does not own. */
+
+function subjectEmail(sender: string, subject: string, fromDomain: string) {
+  return {
+    ...gmailEmail(
+      sender,
+      `mx.google.com; dkim=pass header.i=@${fromDomain}; spf=pass smtp.mailfrom=x@${fromDomain}; dmarc=pass (p=NONE) header.from=${fromDomain}`,
+    ),
+    subject,
+  };
+}
+
+function subjectFinding(sender: string, subject: string, fromDomain: string) {
+  return runDeterministicChecks(
+    subjectEmail(sender, subject, fromDomain),
+  ).findings.find((item) => item.checkId === "sender.brand_in_subject");
+}
+
+test("a brand receipt from a free mailbox is flagged from the subject alone", () => {
+  // Real header-only case (2026-11-29): "PayPal receipt" from a personal
+  // Gmail account scored 14 (LOW) with no rule finding.
+  const finding = subjectFinding(
+    "Faisal AlReshaid <someone@gmail.com>",
+    "PayPal receipt",
+    "gmail.com",
+  );
+  assert.equal(finding?.severity, "MEDIUM");
+  assert.equal(finding?.sourceField, "subject");
+  // A disguised brand name is a deliberate trick, even from a company domain.
+  assert.equal(
+    subjectFinding(
+      "Billing <billing@shop.example>",
+      "Your PayPaI invoice",
+      "shop.example",
+    )?.severity,
+    "MEDIUM",
+  );
+  // A company domain that is not the brand is weaker evidence.
+  assert.equal(
+    subjectFinding(
+      "Billing <billing@shop.example>",
+      "Your PayPal payment",
+      "shop.example",
+    )?.severity,
+    "LOW",
+  );
+});
+
+test("the subject brand rule ignores the brand itself, other brands, and plain mentions", () => {
+  const cases: [string, string, string][] = [
+    // The brand's own domain.
+    ["PayPal <service@paypal.com>", "Your PayPal receipt", "paypal.com"],
+    // A verified brand writing about another brand's product.
+    [
+      "Amazon <ship@amazon.com>",
+      "Your Apple AirPods order has shipped",
+      "amazon.com",
+    ],
+    // No transactional word: a personal note or newsletter.
+    ["A Friend <someone@gmail.com>", "Google I/O recap", "gmail.com"],
+    [
+      "Newsletter <hi@substack.com>",
+      "Why Microsoft bought GitHub",
+      "substack.com",
+    ],
+    // Ordinary subjects with no brand.
+    ["A Friend <someone@gmail.com>", "Order of the day", "gmail.com"],
+    ["A Friend <someone@gmail.com>", "Invoice for 1001 chairs", "gmail.com"],
+  ];
+  for (const [sender, subject, fromDomain] of cases)
+    assert.equal(
+      subjectFinding(sender, subject, fromDomain),
+      undefined,
+      subject,
+    );
+  // When the display name already claims the brand, that finding covers it.
+  const result = runDeterministicChecks(
+    subjectEmail("PayPal <someone@gmail.com>", "PayPal receipt", "gmail.com"),
+  );
+  assert.ok(ids(result).includes("sender.brand_name_mismatch"));
+  assert.ok(!ids(result).includes("sender.brand_in_subject"));
+});
+
+test("a header-only LOW score with a warning sign is labeled inconclusive, never safe", () => {
+  const medium = [{ severity: "MEDIUM" }];
+  const low = [{ severity: "LOW" }];
+  const headers = { analysisScope: "HEADERS_ONLY", severity: "LOW" };
+  assert.equal(isInconclusiveHeaderCheck(headers, medium), true);
+  // Only LOW findings, or none: the LOW label stands.
+  assert.equal(isInconclusiveHeaderCheck(headers, low), false);
+  assert.equal(isInconclusiveHeaderCheck(headers, []), false);
+  // The body was read: the score is a real answer.
+  for (const analysisScope of ["DEEP_CHECK", "FULL"])
+    assert.equal(
+      isInconclusiveHeaderCheck({ analysisScope, severity: "LOW" }, medium),
+      false,
+    );
+  // Already MEDIUM or HIGH: no relabel.
+  assert.equal(
+    isInconclusiveHeaderCheck({ ...headers, severity: "MEDIUM" }, medium),
+    false,
+  );
 });

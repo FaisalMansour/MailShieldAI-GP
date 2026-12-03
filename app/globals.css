@@ -3431,3 +3431,17 @@ h1 {
   justify-content: space-between;
   gap: 12px;
 }
+
+/* Header-only LOW score with a warning sign: not safe, not decided. */
+.badge.inconclusive {
+  background: #fff5df;
+  color: #8a6419;
+  border: 1px dashed #d9a441;
+}
+.inconclusive-note {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fff5df;
+  color: #6b4d12;
+}

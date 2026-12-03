@@ -10,6 +10,7 @@ import { LogOut } from "lucide-react";
 import { signOut } from "@/auth";
 import { monitoringConfig } from "@/lib/gmail/monitor";
 import { isLegacyBroadConnection } from "@/lib/gmail/scopes";
+import { isInconclusiveHeaderCheck } from "@/lib/analysis/inconclusive";
 import {
   RealWorkspaceClient,
   type RealNotification,
@@ -17,7 +18,7 @@ import {
 
 type EmailRow = StoredEmail & {
   attachments: EmailAttachment[];
-  reports: AnalysisReport[];
+  reports: (AnalysisReport & { findings: { severity: string }[] })[];
 };
 
 type NotificationRow = Notification & {
@@ -156,6 +157,10 @@ export function RealWorkspace({
           finalScore: email.reports[0].finalScore,
           severity: email.reports[0].severity,
           classification: email.reports[0].classification,
+          inconclusive: isInconclusiveHeaderCheck(
+            email.reports[0],
+            email.reports[0].findings,
+          ),
         }
       : null,
   }));

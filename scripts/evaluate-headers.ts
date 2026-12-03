@@ -14,6 +14,7 @@ import { resolve } from "node:path";
 import { config } from "dotenv";
 import { runDeterministicChecks } from "../lib/analysis/deterministic";
 import { computeVerdict, type AiVerdictInput } from "../lib/analysis/scoring";
+import { verifyAiReport } from "../lib/analysis/verify";
 import {
   numericRate,
   ResponsesAnalysisProvider,
@@ -93,7 +94,7 @@ async function main() {
       try {
         if (provider) {
           const result = await provider.analyze(email, deterministic);
-          answer = result.report;
+          answer = verifyAiReport(result.report, email, deterministic).report;
           inputTokens += result.inputTokens || 0;
           outputTokens += result.outputTokens || 0;
           costMicros += result.estimatedCostMicros || 0;

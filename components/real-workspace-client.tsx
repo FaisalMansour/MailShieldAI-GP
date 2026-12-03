@@ -40,6 +40,8 @@ export type RealEmail = {
     finalScore: number;
     severity: Severity;
     classification: string;
+    /** Header-only LOW score with a warning sign: needs a deep check. */
+    inconclusive: boolean;
   } | null;
 };
 
@@ -104,6 +106,11 @@ const routeLabels: Record<WorkspaceRoute, string> = {
 };
 
 function displayStatus(email: RealEmail) {
+  if (email.report?.inconclusive)
+    return {
+      label: "Inconclusive · deep check advised",
+      className: "inconclusive",
+    };
   if (email.report)
     return {
       label: `${email.report.finalScore} / 100 · ${email.report.severity.toLowerCase()}`,

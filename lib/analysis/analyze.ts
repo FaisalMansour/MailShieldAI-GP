@@ -4,6 +4,7 @@ import { prisma } from "../db";
 import { assertOwner } from "../authorization";
 import { runDeterministicChecks } from "./deterministic";
 import { computeVerdict } from "./scoring";
+import { verifyAiReport } from "./verify";
 import { systemLabels } from "./sender-trust";
 import { createAnalysisProvider, type AnalysisProvider } from "./provider";
 import { analysisProviderConfigured } from "./provider-config";
@@ -158,7 +159,10 @@ export async function analyzeStoredEmail(
           : [];
     const deterministic = runDeterministicChecks(normalized);
     const provider = options.provider || createAnalysisProvider();
-    const ai = await provider.analyze(normalized, deterministic);
+    const raw = await provider.analyze(normalized, deterministic);
+    // Every provider's answer passes the same verifier before scoring.
+    const verified = verifyAiReport(raw.report, normalized, deterministic);
+    const ai = { ...raw, report: verified.report };
     const verdict = computeVerdict({
       ai: ai.report,
       findings: deterministic.findings,
@@ -193,6 +197,7 @@ export async function analyzeStoredEmail(
             .recommendedActions as Prisma.InputJsonValue,
           limitations: [
             ...ai.report.limitations,
+            ...verified.notes,
             ...scopeLimitations,
             ...(bodyTruncated && !headersOnly
               ? [

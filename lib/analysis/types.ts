@@ -1,6 +1,6 @@
-export const CHECK_VERSION = "checks-1.2.0";
+export const CHECK_VERSION = "checks-1.3.0";
 export const PROMPT_VERSION = "email-security-1.2.0";
-export const SCORING_VERSION = "hybrid-2.0.0";
+export const SCORING_VERSION = "hybrid-2.1.0";
 export const ANALYSIS_BODY_LIMIT = 24_000;
 export const ANALYSIS_BATCH_LIMIT = 50;
 

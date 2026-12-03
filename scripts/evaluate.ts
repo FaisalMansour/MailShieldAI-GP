@@ -11,6 +11,7 @@ import {
   deterministicContribution,
 } from "../lib/analysis/scoring";
 import { calculateEvaluationMetrics } from "../lib/analysis/evaluation";
+import { verifyAiReport } from "../lib/analysis/verify";
 import { analysisResponseSchema } from "../lib/analysis/schema";
 import { EMAIL_SECURITY_PROMPT } from "../lib/analysis/prompt";
 import {
@@ -180,9 +181,14 @@ async function main() {
             : request,
         );
         if (!result.output_parsed) throw new Error("INVALID_OUTPUT");
-        predicted = result.output_parsed.classification;
+        const checked = verifyAiReport(
+          result.output_parsed,
+          email,
+          deterministic,
+        ).report;
+        predicted = checked.classification;
         score = computeVerdict({
-          ai: result.output_parsed,
+          ai: checked,
           findings: deterministic.findings,
           trustSignals: deterministic.trustSignals,
         }).score;

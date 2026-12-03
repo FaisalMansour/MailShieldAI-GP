@@ -69,7 +69,7 @@ function hasConcreteRisk(findings: DeterministicFindingData[]) {
 }
 
 /**
- * hybrid-2.0.0. The same rules apply to every AI provider.
+ * hybrid-2.0.0 (2.1.0 adds the verifier in ./verify, run before this). The same rules apply to every AI provider.
  *
  * 1. Risk points from MEDIUM/HIGH/LOW rule findings add (capped at 40).
  * 2. Trust points subtract (capped at 25). Authentication proves identity,

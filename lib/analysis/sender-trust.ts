@@ -17,6 +17,10 @@ import {
   type TrustSignal,
 } from "./types";
 
+/** Subject words that make a brand mention look like account or payment mail. */
+const TRANSACTIONAL_SUBJECT =
+  /\b(receipts?|invoices?|payments?|paid|orders?|refunds?|billing|bills?|transactions?|charges?|subscriptions?|renewal|accounts?|verify|verification|password|sign[- ]?in|log[- ]?in|suspended|locked|security|statements?|shipments?|delivery|parcels?|packages?)\b/i;
+
 /** Gmail's own authentication server ID in the Authentication-Results it adds. */
 export const GMAIL_AUTHSERV_ID = "mx.google.com";
 
@@ -303,6 +307,33 @@ export function senderRiskFindings(
             : `The display name claims to be ${displayBrand.name}, but the sender domain does not belong to ${displayBrand.name}.`,
         `${name} -> ${facts.fromOrgDomain}`,
         "sender",
+      ),
+    );
+
+  // A brand named in the subject of a transactional-looking message ("PayPal
+  // receipt") from a domain the brand does not own. Skipped when the display
+  // name already claims the same brand (reported above), and when the sender
+  // is itself a verified brand (Amazon mailing about an Apple product).
+  const subject = email.subject || "";
+  const subjectMatch = displayNameBrandMatch(subject);
+  const subjectBrand = subjectMatch?.brand || null;
+  if (
+    subjectBrand &&
+    subjectBrand.name !== displayBrand?.name &&
+    facts.fromOrgDomain &&
+    !facts.verifiedBrand &&
+    !domainMatchesBrand(facts.fromOrgDomain, subjectBrand) &&
+    TRANSACTIONAL_SUBJECT.test(subject)
+  )
+    findings.push(
+      finding(
+        "sender.brand_in_subject",
+        facts.freemail || subjectMatch?.obfuscated ? "MEDIUM" : "LOW",
+        facts.freemail
+          ? `The subject presents this as a ${subjectBrand.name} message, but it was sent from a free mailbox, not from ${subjectBrand.name}.`
+          : `The subject presents this as a ${subjectBrand.name} message, but the sender domain does not belong to ${subjectBrand.name}.`,
+        `${subject} -> ${facts.fromOrgDomain}`,
+        "subject",
       ),
     );
 

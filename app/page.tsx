@@ -72,7 +72,19 @@ export default async function Page({
       take: 50,
       include: {
         attachments: true,
-        reports: { orderBy: { version: "desc" }, take: 1 },
+        reports: {
+          orderBy: { version: "desc" },
+          take: 1,
+          include: {
+            // One non-LOW finding is enough to mark a header-only LOW
+            // report as inconclusive in the list.
+            findings: {
+              where: { severity: { in: ["MEDIUM", "HIGH"] } },
+              select: { severity: true },
+              take: 1,
+            },
+          },
+        },
       },
     }),
     prisma.storedEmail.count({
