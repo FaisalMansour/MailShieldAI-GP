@@ -408,9 +408,35 @@ test("deep check without the read scope asks Google instead of reading", async (
   for (const action of ["checkEmail", "deepCheckOn"]) {
     const h = harness();
     const response = await handleAddonEvent(event(action), MAILBOX, h.deps);
+    assert.match(
+      text(response),
+      /MailShield needs your permission to turn on deep check/,
+    );
+    assert.match(text(response), /"key":"action","value":"grantDeepCheck"/);
+    assert.ok(!("requesting_google_scopes" in response));
+    assert.equal(h.calls.length, 0);
+  }
+  {
+    const h = harness();
+    const response = await handleAddonEvent(
+      event("grantDeepCheck"),
+      MAILBOX,
+      h.deps,
+    );
     assert.deepEqual(response, {
       requesting_google_scopes: { scopes: [ADDON_READ_SCOPE] },
     });
+    assert.equal(h.calls.length, 0);
+  }
+  {
+    // Google repeats grantDeepCheck after consent, now with the read scope.
+    const h = harness();
+    const response = await handleAddonEvent(
+      event("grantDeepCheck", withRead),
+      MAILBOX,
+      h.deps,
+    );
+    assert.match(text(response), /Deep check is on/);
     assert.equal(h.calls.length, 0);
   }
   const h = harness();

@@ -225,6 +225,31 @@ export function revokedCard(view: PanelView): Card {
   ]);
 }
 
+/**
+ * Shown before Google's consent screen, whose wording Google controls.
+ * Continue triggers the scope request; Google repeats that action after.
+ */
+export function permissionCard(endpoint: string): Card {
+  return card("MailShield", [
+    {
+      header: "Permission needed",
+      widgets: [
+        text("MailShield needs your permission to turn on deep check."),
+        text(
+          "Google will ask you to let MailShield read the email you have open. Google limits that access to the open email and its thread; MailShield reads only the open email, analyzes it once and does not store its body.",
+        ),
+        text(
+          "On Google's screen, tick the permission to view your email messages when the add-on is running, then press Continue.",
+        ),
+        buttons(
+          actionButton("Give permission", endpoint, "grantDeepCheck"),
+          actionButton("Not now", endpoint, "open"),
+        ),
+      ],
+    },
+  ]);
+}
+
 export function homeCard(appUrl: string): Card {
   return card("MailShield", [
     {

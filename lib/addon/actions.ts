@@ -8,6 +8,7 @@ import {
   legacyCard,
   messageCard,
   panelCard,
+  permissionCard,
   reconnectCard,
   render,
   requestScopes,
@@ -154,6 +155,18 @@ export async function handleAddonEvent(
 
   switch (event.action) {
     case "deepCheckOn":
+      // Explain first in MailShield's own words; Google's screen is generic.
+      if (!deepCheck) return show(permissionCard(deps.endpoint));
+      return show(
+        panelCard(
+          await panel({
+            text: "Deep check is on. Google allowed read access to the email you have open.",
+          }),
+        ),
+      );
+
+    case "grantDeepCheck":
+      // Google repeats this action after its consent screen.
       if (!deepCheck) return requestScopes([ADDON_READ_SCOPE]);
       return show(
         panelCard(
@@ -212,7 +225,7 @@ export async function handleAddonEvent(
     }
 
     case "checkEmail": {
-      if (!deepCheck) return requestScopes([ADDON_READ_SCOPE]);
+      if (!deepCheck) return show(permissionCard(deps.endpoint));
       let notice: Notice = {
         text: "Deep check complete. The email was read once, analyzed and discarded. Its body was not stored.",
       };
