@@ -13,10 +13,8 @@ import {
   reconnectCard,
   render,
   requestScopes,
-  revokedCard,
   revokeFailedNotice,
   turnOffCard,
-  REVOKED_NOTICE,
   type AddonResponse,
   type Notice,
   type PanelReport,
@@ -77,8 +75,6 @@ export type AddonDeps = {
     emailId: string,
     deepCheck?: AddonDeepCheck,
   ): Promise<void>;
-  getAutoRevoke(userId: string): Promise<boolean>;
-  setAutoRevoke(userId: string, value: boolean): Promise<void>;
   /** When Turn off last removed the add-on's grant; tells presses from repeats. */
   getRevokedAt(userId: string): Promise<Date | null>;
   setRevokedAt(userId: string, value: Date): Promise<void>;
@@ -152,16 +148,12 @@ export async function handleAddonEvent(
     (await deps.getRevokedAt(userId))?.toISOString() ?? "none";
 
   const panel = async (notice?: Notice): Promise<PanelView> => {
-    const [email, autoRevoke] = await Promise.all([
-      deps.findEmail(userId, connectionId, messageId),
-      deps.getAutoRevoke(userId),
-    ]);
+    const email = await deps.findEmail(userId, connectionId, messageId);
     return {
       endpoint: deps.endpoint,
       reportUrl: reportUrl(deps.appUrl, email),
       report: email?.report || null,
       deepCheck,
-      autoRevoke,
       notice,
       probeEnabled: deps.probeEnabled,
     };
@@ -216,20 +208,6 @@ export async function handleAddonEvent(
       return requestScopes(ADDON_BASE_SCOPES);
     }
 
-    case "setAutoRevoke": {
-      const value = event.parameters.value === "true";
-      await deps.setAutoRevoke(userId, value);
-      return show(
-        panelCard(
-          await panel({
-            text: value
-              ? "Deep check will turn off after each check."
-              : "Deep check will stay on until you turn it off.",
-          }),
-        ),
-      );
-    }
-
     case "analyzeHeaders": {
       let notice: Notice = { text: "Header check complete." };
       try {
@@ -257,7 +235,6 @@ export async function handleAddonEvent(
       let notice: Notice = {
         text: "Deep check complete. The email was read once, analyzed and discarded. Its body was not stored.",
       };
-      let analyzed = false;
       try {
         const blocked = await deps.analysisBlocked(userId);
         if (blocked) throw new Error(blocked);
@@ -281,31 +258,8 @@ export async function handleAddonEvent(
           headers: parsed.selectedHeaders,
           consentAt: deps.now(),
         });
-        analyzed = true;
       } catch (error) {
         notice = failure(error);
-      }
-      if (analyzed && (await deps.getAutoRevoke(userId))) {
-        const revoked = await revokeAddonGrant(
-          event.userOAuthToken,
-          deps.fetch,
-        );
-        if (!revoked) {
-          const failed = revokeFailedNotice();
-          return show(
-            panelCard(
-              await panel({
-                error: true,
-                text: `${notice.text} ${failed.text}`,
-              }),
-            ),
-          );
-        }
-        return show(
-          revokedCard(
-            await panel({ text: `${notice.text} ${REVOKED_NOTICE.text}` }),
-          ),
-        );
       }
       return show(panelCard(await panel(notice)));
     }

@@ -78,6 +78,7 @@ model User {
   analysisEnabled    Boolean          @default(false)
   dailyAnalysisLimit Int              @default(50)
   /// Gmail add-on: revoke read access at Google after every deep check.
+  /// No longer used: the add-on dropped "Turn off after each check".
   addonAutoRevoke    Boolean          @default(true)
   addonRevokedAt     DateTime?
   reports            AnalysisReport[]

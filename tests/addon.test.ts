@@ -155,7 +155,6 @@ function harness(
   options: {
     connection?: AddonConnection | null;
     stored?: { id: string; hasReport: boolean } | null;
-    autoRevoke?: boolean;
     revokeOk?: boolean | "throw";
     blocked?: string | null;
   } = {},
@@ -221,10 +220,6 @@ function harness(
       analyzed.push({ emailId, deepCheck });
       stored = { id: emailId, hasReport: true };
     },
-    async getAutoRevoke() {
-      return options.autoRevoke ?? true;
-    },
-    async setAutoRevoke() {},
     async getRevokedAt() {
       return revokedAt;
     },
@@ -397,7 +392,7 @@ test("a blocked analysis (consent or daily limit) reads nothing from Gmail", asy
 });
 
 test("deep check fetches exactly the open message and stores no body, links or attachment names", async () => {
-  const h = harness({ autoRevoke: false });
+  const h = harness();
   const response = await handleAddonEvent(
     event("checkEmail", withRead),
     MAILBOX,
@@ -522,18 +517,14 @@ test("a missing basic permission is named on a card, never requested in a loop",
 });
 
 test("the toggle state comes from authorizedScopes only", async () => {
-  for (const autoRevoke of [true, false]) {
-    const off = await handleAddonEvent(
-      event(null),
-      MAILBOX,
-      harness({ autoRevoke }).deps,
-    );
+  {
+    const off = await handleAddonEvent(event(null), MAILBOX, harness().deps);
     assert.match(text(off), /Deep check is off/);
     assert.doesNotMatch(text(off), /Check this email/);
     const on = await handleAddonEvent(
       event(null, withRead),
       MAILBOX,
-      harness({ autoRevoke }).deps,
+      harness().deps,
     );
     assert.match(text(on), /Deep check is on/);
     assert.match(text(on), /Check this email/);
@@ -630,8 +621,8 @@ test("Turn off first says which boxes to tick, then revokes and asks for headers
   }
 });
 
-test("auto-revoke runs after every deep check, and its failure is reported", async () => {
-  const h = harness({ autoRevoke: true });
+test("deep check stays on after a check: Google is asked again only by the switch", async () => {
+  const h = harness();
   const response = await handleAddonEvent(
     event("checkEmail", withRead),
     MAILBOX,
@@ -639,25 +630,13 @@ test("auto-revoke runs after every deep check, and its failure is reported", asy
   );
   assert.deepEqual(
     h.calls.map((call) => call.url.split("?")[0]),
-    [
-      `https://gmail.googleapis.com/gmail/v1/users/me/messages/${OPEN_ID}`,
-      "https://oauth2.googleapis.com/revoke",
-    ],
+    [`https://gmail.googleapis.com/gmail/v1/users/me/messages/${OPEN_ID}`],
+    "no revoke after a check",
   );
-  assert.equal(String(h.calls[1].init?.body), "token=ya29.user-token");
-  assert.match(text(response), /Read access removed at Google/);
-  // The verdict stays visible; one click asks Google for header access again.
-  assert.match(text(response), /Allow header access again/);
-  assert.match(text(response), /"key":"action","value":"open"/);
-
-  const failed = harness({ autoRevoke: true, revokeOk: false });
-  const failedResponse = await handleAddonEvent(
-    event("checkEmail", withRead),
-    MAILBOX,
-    failed.deps,
-  );
-  assert.match(text(failedResponse), /did not confirm/);
-  assert.doesNotMatch(text(failedResponse), /Read access removed/);
+  assert.ok(!("requesting_google_scopes" in response));
+  assert.match(text(response), /Deep check complete/);
+  assert.match(text(response), /Deep check is on/);
+  assert.doesNotMatch(text(response), /Turn off after each check/);
 });
 
 test("the Phase 0 probe is off unless explicitly enabled", async () => {

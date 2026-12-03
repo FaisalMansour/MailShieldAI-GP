@@ -22,7 +22,6 @@ export type PanelView = {
   report: PanelReport | null;
   /** From authorizedScopes only (rule 10). Null hides the toggle. */
   deepCheck: boolean | null;
-  autoRevoke: boolean;
   notice?: Notice;
   probeEnabled?: boolean;
 };
@@ -355,7 +354,7 @@ function deepCheckSection(ui: Ui, view: PanelView): Section[] {
     ),
     muted(
       on
-        ? "Google allowed read access to the email you have open. MailShield reads it once, analyzes it and does not store its body."
+        ? "Google allowed read access to the email you have open. MailShield reads it once, analyzes it and does not store its body. Deep check stays on until you turn it off."
         : "MailShield can only see this email's headers. Turning deep check on asks Google for read access to the email you have open, and only that email.",
     ),
   ];
@@ -373,22 +372,6 @@ function deepCheckSection(ui: Ui, view: PanelView): Section[] {
         ),
       ),
     );
-  widgets.push(
-    divider,
-    ui.item("auto", bold("Turn off after each check"), {
-      bottom: view.autoRevoke
-        ? "On: deep check switches off after every check"
-        : "Off: deep check stays on until you turn it off",
-      switchControl: {
-        name: "autoRevoke",
-        selected: view.autoRevoke,
-        controlType: "SWITCH",
-        onChangeAction: onClickAction(view.endpoint, "setAutoRevoke", {
-          value: view.autoRevoke ? "false" : "true",
-        }).action,
-      },
-    }),
-  );
   return [{ header: "Deep check", widgets }];
 }
 
@@ -421,29 +404,6 @@ export function panelCard(view: PanelView): Card {
     reportSection(ui, view),
     ...deepCheckSection(ui, view),
     ...probeSection(ui, view),
-  ]);
-}
-
-/**
- * After a successful revoke: no toggle, because Google now holds no grant.
- * The button reopens the panel, which asks Google for header access again
- * on this same email.
- */
-export function revokedCard(view: PanelView): Card {
-  const ui = new Ui(view.endpoint);
-  return card(ui, "Email security check", [
-    ...noticeSection(ui, view.notice),
-    reportSection(ui, { ...view, deepCheck: null }),
-    {
-      widgets: [
-        buttons(
-          primaryButton(
-            "Allow header access again",
-            actionClick(view.endpoint, "open"),
-          ),
-        ),
-      ],
-    },
   ]);
 }
 
@@ -699,10 +659,6 @@ export function revokeFailedNotice(): Notice {
     text: `Google did not confirm that read access was removed, so deep check may still be on. Remove MailShield under Third-party connections in your Google Account: ${GOOGLE_CONNECTIONS_URL}`,
   };
 }
-
-export const REVOKED_NOTICE: Notice = {
-  text: "Read access removed at Google. Press Allow header access again to keep using MailShield on this email.",
-};
 
 export type AddonResponse = Record<string, unknown>;
 

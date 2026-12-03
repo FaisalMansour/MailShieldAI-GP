@@ -48,7 +48,6 @@ export const ADDON_ACTIONS = [
   "deepCheckOff",
   "confirmDeepCheckOff",
   "checkEmail",
-  "setAutoRevoke",
   "probe",
 ] as const;
 export type AddonAction = (typeof ADDON_ACTIONS)[number];

@@ -120,19 +120,6 @@ export function addonDeps(config: AddonConfig): AddonDeps {
         deepCheck,
       });
     },
-    async getAutoRevoke(userId) {
-      const user = await prisma.user.findUnique({
-        where: { id: userId },
-        select: { addonAutoRevoke: true },
-      });
-      return user?.addonAutoRevoke ?? true;
-    },
-    async setAutoRevoke(userId, value) {
-      await prisma.user.update({
-        where: { id: userId },
-        data: { addonAutoRevoke: value },
-      });
-    },
     async getRevokedAt(userId) {
       const user = await prisma.user.findUnique({
         where: { id: userId },
