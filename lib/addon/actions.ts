@@ -4,6 +4,7 @@ import { parseGmailMessage } from "../gmail/parser";
 import type { AddonEvent } from "./event";
 import {
   connectCard,
+  headerAccessCard,
   homeCard,
   legacyCard,
   messageCard,
@@ -120,8 +121,14 @@ export async function handleAddonEvent(
   const show = (cardJson: Parameters<typeof render>[0]) =>
     render(cardJson, event.isAction);
 
+  // A missing basic permission is shown as a card that names it, never
+  // requested in a silent loop: if Google still does not report it after
+  // consent, the user sees which one instead of the same screen again.
   const missing = missingBaseScopes(event.authorizedScopes);
-  if (missing.length) return requestScopes(missing);
+  if (missing.length) {
+    if (event.action === "grantHeaders") return requestScopes(missing);
+    return show(headerAccessCard(deps.endpoint, missing));
+  }
 
   const link = await linkAddonUser(verifiedEmail, deps.findConnectionByMailbox);
   if (link.kind === "NOT_LINKED") return show(connectCard(deps.appUrl));

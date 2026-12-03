@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { handleAddonEvent } from "@/lib/addon/actions";
 import { messageCard, render } from "@/lib/addon/cards";
 import { addonConfig } from "@/lib/addon/config";
+import { traceAddonRequest } from "@/lib/addon/diagnostics";
 import { parseAddonEvent } from "@/lib/addon/event";
 import { addonDeps } from "@/lib/addon/store";
 import {
@@ -30,8 +31,10 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 401 });
   }
   let event;
+  let raw: unknown;
   try {
-    event = parseAddonEvent(await request.json());
+    raw = await request.json();
+    event = parseAddonEvent(raw);
   } catch {
     return new NextResponse(null, { status: 400 });
   }
@@ -44,9 +47,9 @@ export async function POST(request: Request) {
     return new NextResponse(null, { status: 401 });
   }
   try {
-    return NextResponse.json(
-      await handleAddonEvent(event, email, addonDeps(config)),
-    );
+    const response = await handleAddonEvent(event, email, addonDeps(config));
+    if (config.probeEnabled) traceAddonRequest(raw, event, response);
+    return NextResponse.json(response);
   } catch {
     return NextResponse.json(
       render(

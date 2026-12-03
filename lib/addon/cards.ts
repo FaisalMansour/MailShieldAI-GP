@@ -250,6 +250,38 @@ export function permissionCard(endpoint: string): Card {
   ]);
 }
 
+const SCOPE_WORDS: Record<string, string> = {
+  "https://www.googleapis.com/auth/gmail.addons.execute":
+    "Run MailShield in Gmail",
+  "https://www.googleapis.com/auth/gmail.addons.current.message.metadata":
+    "See the headers of the email you have open",
+  "https://www.googleapis.com/auth/userinfo.email":
+    "See your Google Account email address",
+};
+
+/**
+ * A basic permission is missing. Names each one, so a repeat after consent
+ * shows what Google still did not grant instead of looping.
+ */
+export function headerAccessCard(endpoint: string, missing: string[]): Card {
+  return card("MailShield", [
+    {
+      header: "Permission needed",
+      widgets: [
+        text(
+          "MailShield needs your permission to show its check for this email. It reads only this email's headers.",
+        ),
+        text("Google has not granted:"),
+        ...missing.map((scope) => text(`• ${SCOPE_WORDS[scope] || scope}`)),
+        text(
+          "On Google's screen, tick these permissions, then press Continue.",
+        ),
+        buttons(actionButton("Give permission", endpoint, "grantHeaders")),
+      ],
+    },
+  ]);
+}
+
 export function homeCard(appUrl: string): Card {
   return card("MailShield", [
     {

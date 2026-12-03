@@ -9,6 +9,7 @@ import {
   type VerifyIdToken,
 } from "../lib/addon/verify-request";
 import { parseAddonEvent, toApiMessageId } from "../lib/addon/event";
+import { describeAddonRequest } from "../lib/addon/diagnostics";
 import { linkAddonUser, type AddonConnection } from "../lib/addon/link";
 import {
   handleAddonEvent,
@@ -441,7 +442,7 @@ test("deep check without the read scope asks Google instead of reading", async (
   }
   const h = harness();
   const response = await handleAddonEvent(
-    event(null, [ADDON_BASE_SCOPES[0]]),
+    event("grantHeaders", [ADDON_BASE_SCOPES[0]]),
     MAILBOX,
     h.deps,
   );
@@ -449,6 +450,45 @@ test("deep check without the read scope asks Google instead of reading", async (
     response as { requesting_google_scopes: { scopes: string[] } }
   ).requesting_google_scopes.scopes;
   assert.ok(!requested.includes(ADDON_READ_SCOPE), "never asked at panel open");
+});
+
+test("a missing basic permission is named on a card, never requested in a loop", async () => {
+  for (const action of [
+    null,
+    "open",
+    "deepCheckOn",
+    "deepCheckOff",
+    "checkEmail",
+  ]) {
+    const h = harness();
+    const response = await handleAddonEvent(
+      event(action, [ADDON_BASE_SCOPES[0]]),
+      MAILBOX,
+      h.deps,
+    );
+    assert.ok(!("requesting_google_scopes" in response), String(action));
+    assert.match(text(response), /See the headers of the email you have open/);
+    assert.match(text(response), /See your Google Account email address/);
+    assert.doesNotMatch(text(response), /Run MailShield in Gmail/);
+    assert.match(text(response), /"key":"action","value":"grantHeaders"/);
+    assert.equal(h.calls.length, 0);
+  }
+  // Pressing Give permission asks Google for exactly the missing ones.
+  const response = await handleAddonEvent(
+    event("grantHeaders", [ADDON_BASE_SCOPES[0]]),
+    MAILBOX,
+    harness().deps,
+  );
+  assert.deepEqual(response, {
+    requesting_google_scopes: { scopes: ADDON_BASE_SCOPES.slice(1) },
+  });
+  // Once granted, grantHeaders just shows the panel.
+  const granted = await handleAddonEvent(
+    event("grantHeaders"),
+    MAILBOX,
+    harness().deps,
+  );
+  assert.match(text(granted), /Deep check is off/);
 });
 
 test("the toggle state comes from authorizedScopes only", async () => {
@@ -614,6 +654,38 @@ test("add-on code has no Gmail write, list, thread or history call and no broad 
   for (const file of files) {
     const source = await readFile(file, "utf8");
     if (file.endsWith(join("addon", "scopes.ts"))) continue;
-    for (const pattern of forbidden) assert.doesNotMatch(source, pattern, file);
+    for (const pattern of forbidden) {
+      // The Phase 0 trace logs names only; see its own test.
+      if (
+        file.endsWith(join("addon", "diagnostics.ts")) &&
+        pattern.source.startsWith("console")
+      )
+        continue;
+      assert.doesNotMatch(source, pattern, file);
+    }
   }
+});
+
+test("the Phase 0 trace holds names only, never tokens or IDs", async () => {
+  const raw = {
+    commonEventObject: {
+      hostApp: "GMAIL",
+      parameters: { action: "deepCheckOn" },
+    },
+    authorizationEventObject: {
+      userOAuthToken: "ya29.user-token",
+      userIdToken: "id.token",
+      authorizedScopes: withRead,
+    },
+    gmail: { messageId: OPEN_ID, threadId: "t", accessToken: "msg-token" },
+  };
+  const parsed = parseAddonEvent(raw);
+  const response = await handleAddonEvent(parsed, MAILBOX, harness().deps);
+  const line = describeAddonRequest(raw, parsed, response);
+  assert.doesNotMatch(line, /ya29|id\.token|msg-token|student@|"t"/);
+  assert.ok(!line.includes(OPEN_ID));
+  const trace = JSON.parse(line);
+  assert.equal(trace.action, "deepCheckOn");
+  assert.ok(trace.scopes.includes("gmail.addons.current.message.readonly"));
+  assert.match(trace.response, /^updateCard:on/);
 });

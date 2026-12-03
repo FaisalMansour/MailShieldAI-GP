@@ -41,6 +41,7 @@ const eventSchema = z.object({
 
 export const ADDON_ACTIONS = [
   "open",
+  "grantHeaders",
   "analyzeHeaders",
   "deepCheckOn",
   "grantDeepCheck",
