@@ -206,11 +206,22 @@ export function panelCard(view: PanelView): Card {
   ]);
 }
 
-/** After a successful revoke: no toggle, because Google now holds no grant. */
+/**
+ * After a successful revoke: no toggle, because Google now holds no grant.
+ * The button reopens the panel, which asks Google for header access again
+ * on this same email.
+ */
 export function revokedCard(view: PanelView): Card {
   return card("MailShield", [
     ...noticeSection(view.notice),
     reportSection({ ...view, deepCheck: null }),
+    {
+      widgets: [
+        buttons(
+          actionButton("Allow header access again", view.endpoint, "open"),
+        ),
+      ],
+    },
   ]);
 }
 
@@ -287,7 +298,7 @@ export function revokeFailedNotice(): Notice {
 }
 
 export const REVOKED_NOTICE: Notice = {
-  text: "Read access removed at Google. Gmail will ask for header access again the next time you open MailShield.",
+  text: "Read access removed at Google. Press Allow header access again to keep using MailShield on this email.",
 };
 
 export type AddonResponse = Record<string, unknown>;

@@ -456,8 +456,23 @@ test("Turn off revokes with the event token and reports a failed revoke as a fai
   assert.equal(ok.calls[0].url, "https://oauth2.googleapis.com/revoke");
   assert.equal(ok.calls[0].init?.method, "POST");
   assert.equal(String(ok.calls[0].init?.body), "token=ya29.user-token");
-  assert.match(text(done), /Read access removed at Google/);
-  assert.doesNotMatch(text(done), /Deep check is (on|off)/);
+  // Revoking drops the whole grant, so Google is asked for header access
+  // again at once, on the same email. Never for the read scope.
+  assert.deepEqual(done, {
+    requesting_google_scopes: { scopes: ADDON_BASE_SCOPES },
+  });
+
+  // Google repeats the action after consent. The read scope is gone, so
+  // nothing is revoked again and OFF is confirmed from Google's state.
+  const repeat = await handleAddonEvent(
+    event("deepCheckOff", ADDON_BASE_SCOPES),
+    MAILBOX,
+    ok.deps,
+  );
+  assert.equal(ok.calls.length, 1, "no second revoke");
+  assert.match(text(repeat), /Deep check is off/);
+  assert.match(text(repeat), /Google removed MailShield's read access/);
+  assert.match(text(repeat), /Turn on deep check/);
 
   for (const revokeOk of [false, "throw"] as const) {
     const h = harness({ revokeOk });
@@ -489,6 +504,9 @@ test("auto-revoke runs after every deep check, and its failure is reported", asy
   );
   assert.equal(String(h.calls[1].init?.body), "token=ya29.user-token");
   assert.match(text(response), /Read access removed at Google/);
+  // The verdict stays visible; one click asks Google for header access again.
+  assert.match(text(response), /Allow header access again/);
+  assert.match(text(response), /"key":"action","value":"open"/);
 
   const failed = harness({ autoRevoke: true, revokeOk: false });
   const failedResponse = await handleAddonEvent(

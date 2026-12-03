@@ -27,10 +27,15 @@ import {
 } from "./gmail";
 import { linkAddonUser, type AddonConnection } from "./link";
 import {
+  ADDON_BASE_SCOPES,
   ADDON_READ_SCOPE,
   deepCheckEnabled,
   missingBaseScopes,
 } from "./scopes";
+
+const OFF_CONFIRMED_NOTICE: Notice = {
+  text: "Deep check is off. Google removed MailShield's read access; it can see only this email's headers.",
+};
 
 /** What a deep check passes to analyzeStoredEmail; the body lives only here. */
 export type AddonDeepCheck = {
@@ -159,9 +164,15 @@ export async function handleAddonEvent(
       );
 
     case "deepCheckOff": {
+      // Google repeats this action after the consent screen requested below.
+      // By then Google no longer lists the read scope: nothing to revoke, so
+      // confirm OFF from Google's own state (rule 10) instead of looping.
+      if (!deepCheck) return show(panelCard(await panel(OFF_CONFIRMED_NOTICE)));
       const revoked = await revokeAddonGrant(event.userOAuthToken, deps.fetch);
       if (!revoked) return show(panelCard(await panel(revokeFailedNotice())));
-      return show(revokedCard(await panel(REVOKED_NOTICE)));
+      // The revoke removed the add-on's whole grant, headers included. Ask
+      // Google for header access again right away, on this same email.
+      return requestScopes(ADDON_BASE_SCOPES);
     }
 
     case "setAutoRevoke": {

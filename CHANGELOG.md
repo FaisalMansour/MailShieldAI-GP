@@ -10,7 +10,7 @@ Analysis versions: checks `checks-1.3.0`, prompt `email-security-1.2.0`, scoring
 
 - **Gmail add-on, Phases 1–4 (Task B8, not yet deployed).** An HTTP add-on at `POST /api/addon` (`lib/addon/`), in its own Google Cloud project:
   - Warning panel in Gmail with the stored report's risk in words, verdict, top findings, analysis scope and a report link, plus **Analyze headers** for emails without a report (headers only).
-  - Deep-check toggle. ON asks Google for `gmail.addons.current.message.readonly`; OFF revokes the add-on's grant at Google; **Turn off after each check** is on by default. The toggle state comes only from the scopes Google reports.
+  - Deep-check toggle. ON asks Google for `gmail.addons.current.message.readonly`; OFF revokes the add-on's grant at Google and immediately asks for header access again on the same email; **Turn off after each check** is on by default. The toggle state comes only from the scopes Google reports.
   - Every request is verified as Google-signed (audience, issuer, service account). The user is linked by the verified email in the user ID token, which must match a connected mailbox.
   - New `User.addonAutoRevoke` column (migration `20261203120000_addon_auto_revoke`, not yet applied to production).
   - Deployment template `addon/deployment.template.json` and `scripts/addon-deployment.ts`; tests in `tests/addon.test.ts`.
