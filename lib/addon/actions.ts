@@ -312,7 +312,7 @@ export async function handleAddonEvent(
 
     case "probe": {
       if (!deps.probeEnabled)
-        return show(messageCard("This action is not available."));
+        return show(messageCard("This action is not available.", deps.appUrl));
       const other = event.formInputs.probeMessageId || "";
       if (!/^[0-9a-f]{6,24}$/i.test(other) || other.toLowerCase() === messageId)
         return show(

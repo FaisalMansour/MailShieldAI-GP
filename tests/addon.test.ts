@@ -256,6 +256,15 @@ function event(
   });
 }
 const text = (value: unknown) => JSON.stringify(value);
+/** The sections of a rendered card, from either response envelope. */
+function sectionsOf(response: unknown): { header?: string }[] {
+  const navigation = ((response as { renderActions?: { action: unknown } })
+    .renderActions?.action ?? (response as { action: unknown }).action) as {
+    navigations: Record<string, { sections: { header?: string }[] }>[];
+  };
+  const step = navigation.navigations[0];
+  return (step.updateCard ?? step.pushCard).sections;
+}
 const withRead = [...ADDON_BASE_SCOPES, ADDON_READ_SCOPE];
 
 test("unlinked users, other mailboxes and legacy connections get no email data", async () => {
@@ -474,16 +483,19 @@ test("a missing basic permission is named on a card, never requested in a loop",
       h.deps,
     );
     assert.ok(!("requesting_google_scopes" in response), String(action));
+    // The "Google has not granted" section names exactly the missing ones.
+    const missingSection = text(
+      sectionsOf(response).find(
+        (section) => section.header === "Google has not granted",
+      ),
+    );
+    assert.match(missingSection, /View your email message metadata/);
+    assert.match(missingSection, /See your primary Google Account email/);
+    assert.doesNotMatch(missingSection, /Run as a Gmail add-on/);
     assert.match(
       text(response),
-      /• View your email message metadata when the add-on is running/,
+      /Leave unticked.{0,40}"text":"‎View your email messages when/,
     );
-    assert.match(
-      text(response),
-      /• See your primary Google Account email address/,
-    );
-    assert.doesNotMatch(text(response), /• Run as a Gmail add-on/);
-    assert.match(text(response), /Leave unticked: View your email messages/);
     assert.match(text(response), /"key":"action","value":"grantHeaders"/);
     assert.equal(h.calls.length, 0);
   }
@@ -550,8 +562,11 @@ test("Turn off first says which boxes to tick, then revokes and asks for headers
     h.deps,
   );
   assert.equal(h.calls.length, 0, "nothing revoked before confirming");
-  assert.match(text(guide), /Leave unticked: View your email messages/);
-  assert.match(text(guide), /Tick: View your email message metadata/);
+  assert.match(
+    text(guide),
+    /Leave unticked.{0,40}"text":"‎View your email messages when/,
+  );
+  assert.match(text(guide), /Tick‎","text":"‎View your email message metadata/);
   assert.match(text(guide), /Do not press Select all/);
 
   const confirm = pressFrom(guide, "confirmDeepCheckOff", withRead);
