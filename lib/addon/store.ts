@@ -135,5 +135,18 @@ export function addonDeps(config: AddonConfig): AddonDeps {
         data: { addonAutoRevoke: value },
       });
     },
+    async getRevokedAt(userId) {
+      const user = await prisma.user.findUnique({
+        where: { id: userId },
+        select: { addonRevokedAt: true },
+      });
+      return user?.addonRevokedAt ?? null;
+    },
+    async setRevokedAt(userId, value) {
+      await prisma.user.update({
+        where: { id: userId },
+        data: { addonRevokedAt: value },
+      });
+    },
   };
 }

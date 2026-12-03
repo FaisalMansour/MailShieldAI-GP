@@ -226,8 +226,46 @@ export function revokedCard(view: PanelView): Card {
 }
 
 /**
+ * Google's own names for each permission, as its consent screen lists them
+ * (translated into the user's language there), so the user can match boxes.
+ */
+const GOOGLE_NAMES: Record<string, string> = {
+  "https://www.googleapis.com/auth/gmail.addons.execute":
+    "Run as a Gmail add-on",
+  "https://www.googleapis.com/auth/gmail.addons.current.message.metadata":
+    "View your email message metadata when the add-on is running",
+  "https://www.googleapis.com/auth/gmail.addons.current.message.readonly":
+    "View your email messages when the add-on is running",
+  "https://www.googleapis.com/auth/userinfo.email":
+    "See your primary Google Account email address",
+};
+const READ_NAME =
+  GOOGLE_NAMES[
+    "https://www.googleapis.com/auth/gmail.addons.current.message.readonly"
+  ];
+
+function headerBoxGuide(): Widget[] {
+  return [
+    text("On Google's screen:"),
+    text(
+      `• Tick: ${GOOGLE_NAMES["https://www.googleapis.com/auth/gmail.addons.execute"]}`,
+    ),
+    text(
+      `• Tick: ${GOOGLE_NAMES["https://www.googleapis.com/auth/gmail.addons.current.message.metadata"]}`,
+    ),
+    text(
+      `• Tick, if listed: ${GOOGLE_NAMES["https://www.googleapis.com/auth/userinfo.email"]}`,
+    ),
+    text(`• Leave unticked: ${READ_NAME}. That box is deep check.`),
+    text(
+      "Do not press Select all: it ticks deep check too. Then press Continue.",
+    ),
+  ];
+}
+
+/**
  * Shown before Google's consent screen, whose wording Google controls.
- * Continue triggers the scope request; Google repeats that action after.
+ * Give permission triggers the scope request; Google repeats that action after.
  */
 export function permissionCard(endpoint: string): Card {
   return card("MailShield", [
@@ -239,7 +277,7 @@ export function permissionCard(endpoint: string): Card {
           "Google will ask you to let MailShield read the email you have open. Google limits that access to the open email and its thread; MailShield reads only the open email, analyzes it once and does not store its body.",
         ),
         text(
-          "On Google's screen, tick the permission to view your email messages when the add-on is running, then press Continue.",
+          `On Google's screen, tick: ${READ_NAME}. Keep MailShield's other boxes ticked, then press Continue.`,
         ),
         buttons(
           actionButton("Give permission", endpoint, "grantDeepCheck"),
@@ -250,14 +288,35 @@ export function permissionCard(endpoint: string): Card {
   ]);
 }
 
-const SCOPE_WORDS: Record<string, string> = {
-  "https://www.googleapis.com/auth/gmail.addons.execute":
-    "Run MailShield in Gmail",
-  "https://www.googleapis.com/auth/gmail.addons.current.message.metadata":
-    "See the headers of the email you have open",
-  "https://www.googleapis.com/auth/userinfo.email":
-    "See your Google Account email address",
-};
+/**
+ * Shown before turning deep check off. Google can only remove the add-on's
+ * whole grant, so the user re-allows header access right after; this says
+ * which boxes to tick. `after` marks this press (see confirmDeepCheckOff).
+ */
+export function turnOffCard(
+  endpoint: string,
+  after: string,
+  notice?: Notice,
+): Card {
+  return card("MailShield", [
+    ...noticeSection(notice),
+    {
+      header: "Turn off deep check",
+      widgets: [
+        text(
+          "To turn off deep check, MailShield removes all of its access at Google, because Google cannot remove only one permission. Google then asks you to allow header access again, on this email.",
+        ),
+        ...headerBoxGuide(),
+        buttons(
+          actionButton("Turn off deep check", endpoint, "confirmDeepCheckOff", {
+            after,
+          }),
+          actionButton("Cancel", endpoint, "open"),
+        ),
+      ],
+    },
+  ]);
+}
 
 /**
  * A basic permission is missing. Names each one, so a repeat after consent
@@ -272,10 +331,8 @@ export function headerAccessCard(endpoint: string, missing: string[]): Card {
           "MailShield needs your permission to show its check for this email. It reads only this email's headers.",
         ),
         text("Google has not granted:"),
-        ...missing.map((scope) => text(`• ${SCOPE_WORDS[scope] || scope}`)),
-        text(
-          "On Google's screen, tick these permissions, then press Continue.",
-        ),
+        ...missing.map((scope) => text(`• ${GOOGLE_NAMES[scope] || scope}`)),
+        ...headerBoxGuide(),
         buttons(actionButton("Give permission", endpoint, "grantHeaders")),
       ],
     },

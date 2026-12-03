@@ -15,6 +15,7 @@ import {
   requestScopes,
   revokedCard,
   revokeFailedNotice,
+  turnOffCard,
   REVOKED_NOTICE,
   type AddonResponse,
   type Notice,
@@ -78,6 +79,9 @@ export type AddonDeps = {
   ): Promise<void>;
   getAutoRevoke(userId: string): Promise<boolean>;
   setAutoRevoke(userId: string, value: boolean): Promise<void>;
+  /** When Turn off last removed the add-on's grant; tells presses from repeats. */
+  getRevokedAt(userId: string): Promise<Date | null>;
+  setRevokedAt(userId: string, value: Date): Promise<void>;
 };
 
 const errorText: Record<string, string> = {
@@ -144,6 +148,9 @@ export async function handleAddonEvent(
   };
   const deepCheck = deepCheckEnabled(event.authorizedScopes);
 
+  const revokeStamp = async () =>
+    (await deps.getRevokedAt(userId))?.toISOString() ?? "none";
+
   const panel = async (notice?: Notice): Promise<PanelView> => {
     const [email, autoRevoke] = await Promise.all([
       deps.findEmail(userId, connectionId, messageId),
@@ -183,13 +190,27 @@ export async function handleAddonEvent(
         ),
       );
 
-    case "deepCheckOff": {
-      // Google repeats this action after the consent screen requested below.
-      // By then Google no longer lists the read scope: nothing to revoke, so
-      // confirm OFF from Google's own state (rule 10) instead of looping.
+    case "deepCheckOff":
+      // First say which boxes to tick on Google's screen, then remove access.
       if (!deepCheck) return show(panelCard(await panel(OFF_CONFIRMED_NOTICE)));
+      return show(turnOffCard(deps.endpoint, await revokeStamp()));
+
+    case "confirmDeepCheckOff": {
+      if (!deepCheck) return show(panelCard(await panel(OFF_CONFIRMED_NOTICE)));
+      // Google repeats this action, with the same parameters, after the
+      // consent screen requested below. A repeat carries the stamp from
+      // before that revoke, so it no longer matches: the read box was ticked
+      // again. Say so instead of revoking in a loop.
+      if (event.parameters.after !== (await revokeStamp()))
+        return show(
+          turnOffCard(deps.endpoint, await revokeStamp(), {
+            error: true,
+            text: "Deep check is still on: on Google's screen, the box to view your email messages was ticked again. Try again and leave that box unticked.",
+          }),
+        );
       const revoked = await revokeAddonGrant(event.userOAuthToken, deps.fetch);
       if (!revoked) return show(panelCard(await panel(revokeFailedNotice())));
+      await deps.setRevokedAt(userId, deps.now());
       // The revoke removed the add-on's whole grant, headers included. Ask
       // Google for header access again right away, on this same email.
       return requestScopes(ADDON_BASE_SCOPES);

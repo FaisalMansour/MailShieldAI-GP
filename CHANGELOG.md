@@ -10,9 +10,9 @@ Analysis versions: checks `checks-1.3.0`, prompt `email-security-1.2.0`, scoring
 
 - **Gmail add-on, Phases 1–4 (Task B8, not yet deployed).** An HTTP add-on at `POST /api/addon` (`lib/addon/`), in its own Google Cloud project:
   - Warning panel in Gmail with the stored report's risk in words, verdict, top findings, analysis scope and a report link, plus **Analyze headers** for emails without a report (headers only).
-  - Deep-check toggle. ON first shows MailShield's own **Permission needed** card explaining the request, then **Give permission** asks Google for `gmail.addons.current.message.readonly`; OFF revokes the add-on's grant at Google and immediately asks for header access again on the same email; **Turn off after each check** is on by default. The toggle state comes only from the scopes Google reports.
+  - Deep-check toggle. ON first shows MailShield's own **Permission needed** card explaining the request, then **Give permission** asks Google for `gmail.addons.current.message.readonly`; OFF first shows which boxes to tick (or leave unticked) on Google's screen, then revokes the add-on's grant at Google and immediately asks for header access again on the same email, without looping if the deep-check box is ticked again; a missing basic permission is named on a card instead of re-requested; **Turn off after each check** is on by default. The toggle state comes only from the scopes Google reports.
   - Every request is verified as Google-signed (audience, issuer, service account). The user is linked by the verified email in the user ID token, which must match a connected mailbox.
-  - New `User.addonAutoRevoke` column (migration `20261203120000_addon_auto_revoke`, not yet applied to production).
+  - New `User.addonAutoRevoke` column (migration `20261203120000_addon_auto_revoke`, applied) and `User.addonRevokedAt` (migration `20261203150000_addon_revoked_at`).
   - Deployment template `addon/deployment.template.json` and `scripts/addon-deployment.ts`; tests in `tests/addon.test.ts`.
 - On a Gmail email's page, the deep-check form is replaced by **Open in Gmail to deep check**, with `.eml` upload named as the fallback. The website's `gmail.readonly` deep-check route still exists until Phase 5.
 

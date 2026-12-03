@@ -165,6 +165,7 @@ function harness(
   const imported: gmail_v1.Schema$Message[] = [];
   const analyzed: { emailId: string; deepCheck?: AddonDeepCheck }[] = [];
   let stored = options.stored === undefined ? null : options.stored;
+  let revokedAt: Date | null = null;
   const deps: AddonDeps = {
     appUrl: "https://mailshield.example",
     endpoint: ENDPOINT,
@@ -225,6 +226,12 @@ function harness(
       return options.autoRevoke ?? true;
     },
     async setAutoRevoke() {},
+    async getRevokedAt() {
+      return revokedAt;
+    },
+    async setRevokedAt(userId, value) {
+      revokedAt = value;
+    },
   };
   return { deps, calls, log, imported, analyzed };
 }
@@ -467,9 +474,16 @@ test("a missing basic permission is named on a card, never requested in a loop",
       h.deps,
     );
     assert.ok(!("requesting_google_scopes" in response), String(action));
-    assert.match(text(response), /See the headers of the email you have open/);
-    assert.match(text(response), /See your Google Account email address/);
-    assert.doesNotMatch(text(response), /Run MailShield in Gmail/);
+    assert.match(
+      text(response),
+      /• View your email message metadata when the add-on is running/,
+    );
+    assert.match(
+      text(response),
+      /• See your primary Google Account email address/,
+    );
+    assert.doesNotMatch(text(response), /• Run as a Gmail add-on/);
+    assert.match(text(response), /Leave unticked: View your email messages/);
     assert.match(text(response), /"key":"action","value":"grantHeaders"/);
     assert.equal(h.calls.length, 0);
   }
@@ -511,41 +525,84 @@ test("the toggle state comes from authorizedScopes only", async () => {
   }
 });
 
-test("Turn off revokes with the event token and reports a failed revoke as a failure", async () => {
-  const ok = harness();
-  const done = await handleAddonEvent(
+/** Presses a button from a card, as Gmail would: same action and parameters. */
+function pressFrom(card: unknown, action: string, scopes: string[]) {
+  const buttonsFound = [...text(card).matchAll(/"parameters":(\[[^\]]*\])/g)]
+    .map((match) =>
+      Object.fromEntries(
+        (JSON.parse(match[1]) as { key: string; value: string }[]).map(
+          (item) => [item.key, item.value],
+        ),
+      ),
+    )
+    .filter((parameters) => parameters.action === action);
+  assert.equal(buttonsFound.length, 1, `one ${action} button`);
+  return event(action, scopes, {
+    commonEventObject: { hostApp: "GMAIL", parameters: buttonsFound[0] },
+  });
+}
+
+test("Turn off first says which boxes to tick, then revokes and asks for headers at once", async () => {
+  const h = harness();
+  const guide = await handleAddonEvent(
     event("deepCheckOff", withRead),
     MAILBOX,
-    ok.deps,
+    h.deps,
   );
-  assert.equal(ok.calls.length, 1);
-  assert.equal(ok.calls[0].url, "https://oauth2.googleapis.com/revoke");
-  assert.equal(ok.calls[0].init?.method, "POST");
-  assert.equal(String(ok.calls[0].init?.body), "token=ya29.user-token");
+  assert.equal(h.calls.length, 0, "nothing revoked before confirming");
+  assert.match(text(guide), /Leave unticked: View your email messages/);
+  assert.match(text(guide), /Tick: View your email message metadata/);
+  assert.match(text(guide), /Do not press Select all/);
+
+  const confirm = pressFrom(guide, "confirmDeepCheckOff", withRead);
+  const done = await handleAddonEvent(confirm, MAILBOX, h.deps);
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].url, "https://oauth2.googleapis.com/revoke");
+  assert.equal(h.calls[0].init?.method, "POST");
+  assert.equal(String(h.calls[0].init?.body), "token=ya29.user-token");
   // Revoking drops the whole grant, so Google is asked for header access
   // again at once, on the same email. Never for the read scope.
   assert.deepEqual(done, {
     requesting_google_scopes: { scopes: ADDON_BASE_SCOPES },
   });
 
-  // Google repeats the action after consent. The read scope is gone, so
-  // nothing is revoked again and OFF is confirmed from Google's state.
-  const repeat = await handleAddonEvent(
-    event("deepCheckOff", ADDON_BASE_SCOPES),
+  // Google repeats the same action after consent. Read box left unticked:
+  // OFF is confirmed from Google's state, nothing revoked again.
+  const unticked = { ...confirm, authorizedScopes: ADDON_BASE_SCOPES };
+  const off = await handleAddonEvent(unticked, MAILBOX, h.deps);
+  assert.equal(h.calls.length, 1, "no second revoke");
+  assert.match(text(off), /Google removed MailShield's read access/);
+  assert.match(text(off), /Turn on deep check/);
+
+  // Read box ticked again: no loop. The user is told, nothing is revoked,
+  // and a fresh press from the new card revokes again.
+  const ticked = await handleAddonEvent(confirm, MAILBOX, h.deps);
+  assert.equal(h.calls.length, 1, "a repeat never revokes");
+  assert.match(text(ticked), /Deep check is still on/);
+  const again = await handleAddonEvent(
+    pressFrom(ticked, "confirmDeepCheckOff", withRead),
     MAILBOX,
-    ok.deps,
+    h.deps,
   );
-  assert.equal(ok.calls.length, 1, "no second revoke");
-  assert.match(text(repeat), /Deep check is off/);
-  assert.match(text(repeat), /Google removed MailShield's read access/);
-  assert.match(text(repeat), /Turn on deep check/);
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(again, {
+    requesting_google_scopes: { scopes: ADDON_BASE_SCOPES },
+  });
 
   for (const revokeOk of [false, "throw"] as const) {
-    const h = harness({ revokeOk });
+    const f = harness({ revokeOk });
     const failed = await handleAddonEvent(
-      event("deepCheckOff", withRead),
+      pressFrom(
+        await handleAddonEvent(
+          event("deepCheckOff", withRead),
+          MAILBOX,
+          f.deps,
+        ),
+        "confirmDeepCheckOff",
+        withRead,
+      ),
       MAILBOX,
-      h.deps,
+      f.deps,
     );
     assert.match(text(failed), /did not confirm/);
     assert.match(text(failed), /myaccount.google.com\/connections/);

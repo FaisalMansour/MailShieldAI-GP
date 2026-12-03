@@ -46,6 +46,7 @@ export const ADDON_ACTIONS = [
   "deepCheckOn",
   "grantDeepCheck",
   "deepCheckOff",
+  "confirmDeepCheckOff",
   "checkEmail",
   "setAutoRevoke",
   "probe",
