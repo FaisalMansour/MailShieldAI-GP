@@ -29,6 +29,7 @@ MailShield AI detects phishing in Gmail.
 ## 3. Current state (as of 2026-11-28)
 
 - **Tasks A2 and A3 are done.** `main` is at commit `278b01f` (header-only access + deep check), deployed to Vercel production. All migrations up to `20261128120000_header_only_deep_check` are applied to production. The human ran the A3 live test.
+- **Update 2026-11-29:** B1, C1 and C2 are committed (`1da939c`). C4 (verifier) and the `sender.brand_in_subject` rule with the header-only "Inconclusive" label are built in the working tree, not committed. Next: C3.
 - Part B is in progress. B1 is built in the working tree (not committed yet).
 - **Part C: C1 and C2 are built in the working tree (not committed yet).** Migration `20261128180000_trust_signals_gmail_labels` is not applied to production yet. Live run 2026-11-29 (deepseek-flash, 24 cases × 3): 0 false positives, threat recall 0.9 (missed `threat-google-drive-share-abuse`, scored 27 because the full brand credit cancelled the risk), score spread ≤ 10, about $0.0018 per email, 5.9 s mean latency. Fixed by shrinking brand trust to −5 when risk evidence exists; that case now scores 47 (MEDIUM) with the same AI answer.
 - **Production data was reset on 2026-11-28:** every table except `_prisma_migrations` was emptied, and the one stored Google grant was revoked. Everyone signs up again from scratch. A copy of the old data is in the Neon branch `backup-before-reset-2026-11-28` (`br-young-union-b2elc8zz`, no compute); delete it when no longer needed.
@@ -252,6 +253,24 @@ If anything fails, debug that failure before starting Part B.
   - mean latency
 - README: vLLM setup notes for Qwen3.8-27B and Gemma 4 31B (verify current model names and licenses before writing).
 
+### Task B8: MailShield Gmail add-on — warning panel and deep check (about 4–5 days)
+
+> **Full build spec: `docs/ADDON_BUILD_SPEC.md`** (2026-12-03). It supersedes the bullets below where they differ: deep check is a **toggle**, off by default. ON requests the read scope through Google's consent screen; OFF revokes the add-on's grant at Google, and by default it turns off after every check. The add-on lives in a **separate Google Cloud project** so revoking it never touches website monitoring. Start with its Phase 0 prototype and STOP to report.
+
+**Why:** two privacy weaknesses have the same fix. (1) The web deep check asks for `gmail.readonly`, a token Google lets read the whole mailbox for about an hour; only our code limits it to one email. (2) Users want warnings inside Gmail, but Gmail labels need `gmail.modify` (full read, change and send access), which was removed on 2026-11-28 and must never come back. A Gmail add-on gets per-message access that **Google** enforces, and can show warnings without any write scope.
+
+Before writing code, read Google's current docs for HTTP add-ons (request format, the event object, how the request is signed, and the `X-Goog-Gmail-Access-Token` header) and note anything that differs from this task.
+
+- **Runtime:** an HTTP add-on served by our Vercel app (for example `/api/addon/*`), not Apps Script, so it reuses the existing analysis code. Every request must be verified as coming from Google (signed ID token, expected audience); reject anything else.
+- **Scopes (add-on manifest):** `gmail.addons.execute`, `gmail.addons.current.message.metadata`, `gmail.addons.current.message.readonly`, plus the identity scopes needed to link the user. Never `gmail.modify`, `gmail.readonly` or `https://mail.google.com/`.
+- **Account linking:** match the add-on user to the MailShield account through the verified Google identity and the connected mailbox (same checks as `assertMailboxMatches`). An unlinked user sees a "Connect MailShield" card and nothing else.
+- **Warning panel (replaces Gmail labels):** when the user opens an email with the add-on, the panel shows the stored MailShield report for that `gmailMessageId` (risk level, verdict, top findings, link to the full report). If no report exists yet, run the header-only analysis on the open message's headers. The panel never changes the email.
+- **Deep check in the panel:** a button "Allow MailShield to check this email". Only after the click, read the open message with the per-message token, analyze in memory, discard the body, store only the report (`analysisScope = "DEEP_CHECK"`, consent time). Google limits the token to the open message and its thread; the click is MailShield's own consent step on top.
+- **Website flow:** the Deep check button on the website opens that email in Gmail (`https://mail.google.com/mail/u/0/#all/<threadId>`), and the website report refreshes when the deep check finishes.
+- **Remove the web deep check:** after the add-on works, delete the `gmail.readonly` OAuth flow (`lib/gmail/deep-check.ts`, `app/api/gmail/deep-check`, the callback branch, `deepCheckScopeError`), and update the consent text, README "Privacy model" and §2 of this file. Keep `.eml` upload as the fallback for users without the add-on.
+- **HUMAN:** enable the Google Workspace add-ons API, create and install the test deployment (`gcloud workspace-add-ons deployments create/install`), and remove `gmail.readonly` from Data Access when the web flow is gone. A public release needs Google Workspace Marketplace publishing and review: **ASK** before starting it.
+- Tests: unsigned or wrong-audience requests are refused; an unlinked or mismatched mailbox gets no data; the panel never calls a Gmail write method; the deep-check path stores no body; the website no longer requests `gmail.readonly`.
+
 ---
 
 # Part C: analysis accuracy (current focus, started 2026-11-28)
@@ -310,5 +329,5 @@ If anything fails, debug that failure before starting Part B.
 
 ### Later (do not start without the human)
 
-- A Gmail add-on using `gmail.addons.current.message.readonly` for in-Gmail deep checks.
+- ~~A Gmail add-on for in-Gmail deep checks.~~ Planned as Task B8 (2026-12-03), together with the in-Gmail warning panel.
 - Google OAuth verification and a CASA assessment, needed before more than 100 users.

@@ -16,6 +16,7 @@ import {
   type AnalysisEmail,
 } from "@/lib/analysis/types";
 import { runDeterministicChecks } from "@/lib/analysis/deterministic";
+import { isInconclusiveHeaderCheck } from "@/lib/analysis/inconclusive";
 import { systemLabels } from "@/lib/analysis/sender-trust";
 import type { TrustSignal } from "@/lib/analysis/types";
 import Link from "next/link";
@@ -83,6 +84,15 @@ function scopeLabel(scope: string) {
   return "Full message";
 }
 
+/**
+ * Opens the email in Gmail. authuser picks the right account when several
+ * are signed in; the fragment opens the conversation by its API thread ID.
+ */
+function gmailMessageUrl(mailbox: string | undefined, threadId: string) {
+  const account = mailbox ? `?authuser=${encodeURIComponent(mailbox)}` : "";
+  return `https://mail.google.com/mail/${account}#all/${encodeURIComponent(threadId)}`;
+}
+
 function stringList(value: unknown) {
   return Array.isArray(value)
     ? value.filter((item): item is string => typeof item === "string")
@@ -104,6 +114,7 @@ export default async function RealEmailPage({
       where: { id, userId: session.user.id, expiresAt: { gt: new Date() } },
       include: {
         attachments: true,
+        gmailConnection: { select: { mailboxEmail: true } },
         reports: {
           orderBy: { version: "desc" },
           include: {
@@ -147,6 +158,9 @@ export default async function RealEmailPage({
   const deterministic = runDeterministicChecks(normalized);
   const report = email.reports[0];
   const displayedFindings = report?.findings || deterministic.findings;
+  const inconclusive = report
+    ? isInconclusiveHeaderCheck(report, report.findings)
+    : false;
   const displayedTrust: TrustSignal[] = report
     ? Array.isArray(report.trustSignals)
       ? (report.trustSignals as TrustSignal[])
@@ -160,6 +174,12 @@ export default async function RealEmailPage({
   const canDeepCheck =
     email.source === "GMAIL" && Boolean(email.gmailMessageId);
   const deepCheckBlocked = !user?.analysisEnabled || !aiConfigured;
+  const gmailUrl = canDeepCheck
+    ? gmailMessageUrl(
+        email.gmailConnection?.mailboxEmail,
+        email.gmailThreadId || email.gmailMessageId!,
+      )
+    : null;
   return (
     <main className="email-detail-shell">
       <Link className="back-link" href="/#emails">
@@ -179,7 +199,11 @@ export default async function RealEmailPage({
             UTC
           </p>
         </div>
-        {report ? (
+        {report && inconclusive ? (
+          <span className="badge inconclusive">
+            Inconclusive · {report.finalScore} / 100
+          </span>
+        ) : report ? (
           <span className={`badge ${report.severity.toLowerCase()}`}>
             {report.finalScore} / 100 · {report.severity}
           </span>
@@ -283,35 +307,35 @@ export default async function RealEmailPage({
           <p>
             MailShield monitors your Gmail using <strong>headers only</strong>:
             sender, reply-to, subject, and authentication results. It has not
-            read this message&apos;s body, links, or attachments. If this email
-            looks suspicious, you can allow a one-time deep check of this
-            message only.
+            read this message&apos;s body, links, or attachments.
           </p>
-          <form action="/api/gmail/deep-check" method="post">
-            <input type="hidden" name="emailId" value={email.id} />
-            <label className="deep-check-agreement">
-              <input type="checkbox" name="agree" value="yes" required />
-              <span>
-                I agree that MailShield may read the full content of{" "}
-                <strong>this one email</strong> (body text, links, and
-                attachment names) for a single security analysis. The content is
-                read once, analyzed, and then{" "}
-                <strong>discarded immediately</strong>: it is not stored. Only
-                the resulting report (verdict, explanation, and short evidence
-                such as suspicious links) is saved. Google will ask me to
-                approve one-time read access; MailShield does not keep that
-                access, and it expires on its own.
-              </span>
-            </label>
-            <button
+          <p>
+            To check the full message, open it in Gmail and use the MailShield
+            add-on in the side panel. Turn on <strong>deep check</strong> there
+            and Google asks you to allow read access. Google itself limits that
+            access to the email you have open (and its conversation); MailShield
+            reads only the open email, analyzes it, and discards the body. Turn
+            deep check off and MailShield returns the access to Google. By
+            default it turns off after every check.
+          </p>
+          {gmailUrl && (
+            <a
               className="button primary"
-              type="submit"
-              disabled={deepCheckBlocked}
+              href={gmailUrl}
+              target="_blank"
+              rel="noopener noreferrer"
             >
               <ScanSearch size={16} />
-              Allow and run deep check
-            </button>
-          </form>
+              Open in Gmail to deep check
+            </a>
+          )}
+          <p className="section-caption">
+            When the check finishes in Gmail,{" "}
+            <a href={`/emails/${email.id}#deep-check`}>reload this page</a> to
+            see the new report. No add-on? Download the message from Gmail as an
+            .eml file and upload it on the{" "}
+            <Link href="/#upload">workspace</Link> instead.
+          </p>
           {deepCheckBlocked && (
             <p className="section-caption">
               Deep check needs AI analysis consent and a configured AI provider.
@@ -346,10 +370,20 @@ export default async function RealEmailPage({
                 <p className="eyebrow">STORED ANALYSIS REPORT</p>
                 <h2>{report.classification.replaceAll("_", " ")}</h2>
               </div>
-              <span className={`badge ${report.severity.toLowerCase()}`}>
-                {report.severity}
+              <span
+                className={`badge ${inconclusive ? "inconclusive" : report.severity.toLowerCase()}`}
+              >
+                {inconclusive ? "INCONCLUSIVE" : report.severity}
               </span>
             </div>
+            {inconclusive && (
+              <p className="inconclusive-note" role="note">
+                The score is low, but MailShield found a warning sign in the
+                headers and has not read the body, links, or attachments. Do not
+                treat this message as safe yet
+                {canDeepCheck ? ": run a deep check above." : "."}
+              </p>
+            )}
             <p>{report.overview}</p>
             <dl className="metadata">
               <dt>Confidence</dt>

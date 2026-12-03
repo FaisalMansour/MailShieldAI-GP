@@ -77,12 +77,25 @@ async function persistMessage(
         expiresAt: expiresAt(),
         attachments: { create: parsed.attachments },
       },
-      select: { importedAt: true },
+      select: { id: true, importedAt: true },
     });
-    return result.importedAt;
+    return result;
   } catch {
     throw new Error("DATABASE_WRITE_FAILED");
   }
+}
+
+/**
+ * Stores one message the Gmail add-on read, through the same header-only
+ * import as sync. Only header fields are kept, even when the add-on passes a
+ * full message for a deep check. Returns the StoredEmail ID.
+ */
+export async function importAddonMessage(
+  userId: string,
+  connectionId: string,
+  message: gmail_v1.Schema$Message,
+) {
+  return (await persistMessage(userId, connectionId, message)).id;
 }
 /**
  * Header-only fetch. Works with the gmail.metadata scope and never returns the

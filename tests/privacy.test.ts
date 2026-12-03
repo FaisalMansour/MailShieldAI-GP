@@ -101,6 +101,9 @@ async function sourceFiles(dir: string): Promise<string[]> {
 test("no code calls a Gmail write method or requests gmail.modify", async () => {
   const files = [...(await sourceFiles("lib")), ...(await sourceFiles("app"))];
   assert.ok(files.length > 20);
+  // The Gmail add-on (Task B8) is covered too.
+  assert.ok(files.some((file) => file.startsWith(join("lib", "addon"))));
+  assert.ok(files.some((file) => file.startsWith(join("app", "api", "addon"))));
   const writeCall =
     /users\.(messages|threads)\.(modify|batchModify|batchDelete|send|trash|untrash|delete|insert|import)\(|users\.labels\.(create|patch|update|delete)\(|users\.drafts\.|users\.settings\./;
   for (const file of files) {

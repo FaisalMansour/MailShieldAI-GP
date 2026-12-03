@@ -2,6 +2,34 @@
 
 All notable changes to MailShield. Entries are grouped by release date (newest first); the project has no version tags yet. Categories follow [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## Unreleased
+
+Analysis versions: checks `checks-1.3.0`, prompt `email-security-1.2.0`, scoring `hybrid-2.1.0`.
+
+### Added
+
+- **Gmail add-on, Phases 1–4 (Task B8, not yet deployed).** An HTTP add-on at `POST /api/addon` (`lib/addon/`), in its own Google Cloud project:
+  - Warning panel in Gmail with the stored report's risk in words, verdict, top findings, analysis scope and a report link, plus **Analyze headers** for emails without a report (headers only).
+  - Deep-check toggle. ON asks Google for `gmail.addons.current.message.readonly`; OFF revokes the add-on's grant at Google; **Turn off after each check** is on by default. The toggle state comes only from the scopes Google reports.
+  - Every request is verified as Google-signed (audience, issuer, service account). The user is linked by the verified email in the user ID token, which must match a connected mailbox.
+  - New `User.addonAutoRevoke` column (migration `20261203120000_addon_auto_revoke`, not yet applied to production).
+  - Deployment template `addon/deployment.template.json` and `scripts/addon-deployment.ts`; tests in `tests/addon.test.ts`.
+- On a Gmail email's page, the deep-check form is replaced by **Open in Gmail to deep check**, with `.eml` upload named as the fallback. The website's `gmail.readonly` deep-check route still exists until Phase 5.
+
+- **AI answer verifier** (`lib/analysis/verify.ts`, Task C4). Every provider's answer is checked against the input it received before scoring, in the app and in both evaluation scripts:
+  - Evidence whose quoted text is not in the input is dropped. Quotes may be condensed (`freemail=true, verifiedBrand=null`) or join real fragments with `;` or `,`, but every piece must be real.
+  - In header-only mode, BODY, URL and attachment evidence is always dropped.
+  - A self-contradictory answer (LEGITIMATE with a score of 40 or more, or PHISHING, SCAM, IMPERSONATION or MALWARE with a score under 20) becomes UNCERTAIN with LOW confidence.
+  - A confident threat verdict with no verified quote and no MEDIUM/HIGH rule finding drops to LOW confidence, so it counts as unbacked.
+  - The AI's severity label is set from its own score. Each change is listed in the report's limitations.
+
+- New rule `sender.brand_in_subject`. It fires when the subject names a known brand together with a transactional word (receipt, invoice, payment, account, password…) and the sender domain does not belong to that brand. It is MEDIUM from a free mailbox or when the brand name is disguised (`PayPaI`), and LOW from other domains. It is skipped when the display name already claims the same brand and when the sender is itself a verified brand.
+- A header-only report that scores LOW but has a MEDIUM or HIGH rule finding is now labeled **Inconclusive** in the email list and on the report page, with a prompt to run a deep check. The stored score, severity and notification rules are unchanged.
+
+### Fixed
+
+- "PayPal receipt" sent from a personal Gmail account scored 14 (LOW) in header-only mode with no rule finding, and was shown as low risk even though the body had not been read.
+
 ## 2026-11-29 — Accurate header-only analysis, no Gmail write access
 
 Commit `1da939c`. Analysis versions: checks `checks-1.2.0`, prompt `email-security-1.2.0`, scoring `hybrid-2.0.0`.

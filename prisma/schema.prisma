@@ -77,6 +77,8 @@ model User {
   emails             StoredEmail[]
   analysisEnabled    Boolean          @default(false)
   dailyAnalysisLimit Int              @default(50)
+  /// Gmail add-on: revoke read access at Google after every deep check.
+  addonAutoRevoke    Boolean          @default(true)
   reports            AnalysisReport[]
   notifications      Notification[]
   usageRecords       AnalysisUsage[]

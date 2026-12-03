@@ -18,3 +18,6 @@ lib/generated/
 .presentation-build/
 output/
 tmp/
+
+# Generated Gmail add-on deployment file (real URLs)
+addon/deployment.local.json
