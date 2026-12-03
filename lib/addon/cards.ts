@@ -10,7 +10,6 @@ export type PanelReport = {
   risk: RiskWord;
   score: number;
   verdict: string;
-  overview: string;
   findings: string[];
   scope: "Headers only" | "Deep check" | "Full message";
 };
@@ -238,6 +237,52 @@ const RISK_ICON: Record<RiskWord, IconName> = {
   Inconclusive: "risk-inconclusive",
 };
 
+const THREAT_WORDS = new Set([
+  "phishing",
+  "scam",
+  "impersonation",
+  "malware",
+  "spam",
+]);
+
+/** One plain headline and one line of advice; details stay in the report. */
+function plainSummary(report: PanelReport) {
+  const kind = report.verdict.toLowerCase();
+  const looksLike = THREAT_WORDS.has(kind) ? `Looks like ${kind}. ` : "";
+  switch (report.risk) {
+    case "High":
+      return {
+        headline: "Likely dangerous",
+        advice: `${looksLike}Don't click links, open attachments or reply.`,
+      };
+    case "Medium":
+      return {
+        headline: "Be careful",
+        advice: `${looksLike}Some things look suspicious. Check the sender before you act.`,
+      };
+    case "Inconclusive":
+      return {
+        headline: "Not sure yet",
+        advice:
+          "A warning sign was found, but the message itself was not read. Run a deep check before you trust it.",
+      };
+    default:
+      return {
+        headline: "Looks safe",
+        advice:
+          report.scope === "Headers only"
+            ? "No warning signs in the sender details. Still take care with unexpected links."
+            : "No warning signs found.",
+      };
+  }
+}
+
+/** First sentence of a finding, kept short for the side panel. */
+function shortFinding(finding: string) {
+  const first = finding.trim().split(/(?<=[.!?])\s/)[0] || "";
+  return first.length > 110 ? `${first.slice(0, 107).trimEnd()}…` : first;
+}
+
 function reportSection(ui: Ui, view: PanelView): Section {
   const report = view.report;
   if (!report)
@@ -256,38 +301,29 @@ function reportSection(ui: Ui, view: PanelView): Section {
         ),
       ],
     };
+  const summary = plainSummary(report);
   const widgets: Widget[] = [
     ui.item(
       RISK_ICON[report.risk],
-      colored(
-        `${report.risk} risk · ${report.score} / 100`,
-        RISK_COLOR[report.risk],
-        true,
-      ),
-      { top: "Risk" },
+      colored(summary.headline, RISK_COLOR[report.risk], true),
+      {
+        bottom: `${report.risk} risk · ${report.score} / 100 · ${report.scope}`,
+      },
     ),
-    ui.item("verdict", escapeText(report.verdict), { top: "Verdict" }),
-    ui.item("scope", escapeText(report.scope), { top: "Analyzed" }),
+    paragraph(escapeText(summary.advice)),
   ];
-  if (report.risk === "Inconclusive")
-    widgets.push(
-      paragraph(
-        colored(
-          "The score is low, but a warning sign was found in the headers and the body was not read. Do not treat this email as safe yet.",
-          COLOR.warning,
-        ),
-      ),
-    );
-  if (report.overview) widgets.push(paragraph(escapeText(report.overview)));
-  const findings = report.findings.slice(0, 3);
+  const findings = report.findings
+    .map(shortFinding)
+    .filter(Boolean)
+    .slice(0, 3);
   if (findings.length) {
-    widgets.push(divider);
+    widgets.push(divider, paragraph(bold("What we noticed")));
     for (const finding of findings)
       widgets.push(ui.item("finding", escapeText(finding)));
   }
   if (view.reportUrl)
     widgets.push(
-      buttons(primaryButton("Open full report", linkClick(view.reportUrl))),
+      buttons(primaryButton("See full report", linkClick(view.reportUrl))),
     );
   return { header: "Email check", widgets };
 }

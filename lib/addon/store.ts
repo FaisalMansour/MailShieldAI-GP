@@ -45,7 +45,6 @@ async function findEmail(
           severity: true,
           finalScore: true,
           classification: true,
-          overview: true,
           analysisScope: true,
           findings: { select: { severity: true, explanation: true } },
         },
@@ -64,7 +63,6 @@ async function findEmail(
         : riskWords[report.severity],
       score: report.finalScore,
       verdict: verdictWords(report.classification),
-      overview: report.overview.slice(0, 400),
       findings: [...report.findings]
         .sort((a, b) => order[a.severity] - order[b.severity])
         .slice(0, 3)

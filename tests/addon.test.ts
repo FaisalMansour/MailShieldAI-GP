@@ -203,7 +203,6 @@ function harness(
               risk: "High",
               score: 88,
               verdict: "Phishing",
-              overview: "Look-alike PayPal domain.",
               findings: ["Sender domain imitates paypal.com."],
               scope: "Headers only",
             }
@@ -343,6 +342,11 @@ test("the panel shows a stored report in words and never reads the body", async 
   assert.match(json, /pushCard/);
   assert.match(json, /High risk · 88 \/ 100/);
   assert.match(json, /Headers only/);
+  // Plain words first: a headline, one line of advice, short findings.
+  assert.match(json, /Likely dangerous/);
+  assert.match(json, /Looks like phishing\. Don't click links/);
+  assert.match(json, /What we noticed/);
+  assert.match(json, /Sender domain imitates paypal\.com\./);
   assert.match(json, /https:\/\/mailshield.example\/emails\/email1/);
   assert.match(json, /Deep check is off/);
   assert.equal(h.calls.length, 0, "a stored report needs no Gmail call");
