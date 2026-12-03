@@ -4,7 +4,7 @@ All notable changes to MailShield. Entries are grouped by release date (newest f
 
 ## Unreleased
 
-Analysis versions: checks `checks-1.3.0`, prompt `email-security-1.2.0`, scoring `hybrid-2.1.0`.
+Analysis versions: checks `checks-1.4.0`, prompt `email-security-1.2.0`, scoring `hybrid-2.1.0`.
 
 ### Added
 
@@ -29,6 +29,7 @@ Analysis versions: checks `checks-1.3.0`, prompt `email-security-1.2.0`, scoring
 
 ### Fixed
 
+- "Click on this url to get free iphone 18" from a personal Gmail account scored 39 (LOW) with no rule finding, and the add-on panel called it "Looks safe" although the AI verdict was a scam. New rule `content.prize_or_click_lure` (MEDIUM): free-prize and giveaway bait anywhere, "click this link" in the subject only. The panel now says **Suspicious** whenever the AI verdict is a threat, **Probably fine** for a LOW score of 25 or more, **No warning signs** after a header-only check, and **Looks safe** only after a full read with a low score. A threat case for it is in the header-only set.
 - "PayPal receipt" sent from a personal Gmail account scored 14 (LOW) in header-only mode with no rule finding, and was shown as low risk even though the body had not been read.
 
 ## 2026-11-29 — Accurate header-only analysis, no Gmail write access

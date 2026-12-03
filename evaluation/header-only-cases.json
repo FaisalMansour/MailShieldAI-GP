@@ -642,6 +642,32 @@
         "estimatedRiskScore": 75,
         "confidence": "MEDIUM"
       }
+    },
+    {
+      "id": "threat-free-iphone-click-lure",
+      "group": "threat",
+      "expectedClass": "SCAM",
+      "expectedBand": "MEDIUM",
+      "expectFindings": ["content.prize_or_click_lure"],
+      "email": {
+        "sender": "Prize Team <prize.team.fictional@gmail.com>",
+        "replyTo": null,
+        "subject": "Click on this url to get free iphone 18",
+        "gmailLabels": ["INBOX", "CATEGORY_PERSONAL"],
+        "headers": {
+          "authenticationResults": "mx.google.com; dkim=pass header.i=@gmail.com header.s=20230601 header.b=Pq7Rs8Tu; spf=pass (google.com: domain of prize.team.fictional@gmail.com designates 209.85.220.41 as permitted sender) smtp.mailfrom=prize.team.fictional@gmail.com; dmarc=pass (p=NONE sp=QUARANTINE dis=NONE) header.from=gmail.com",
+          "messageId": "<CAP9q8r7s6fictional@mail.gmail.com>",
+          "returnPath": "<prize.team.fictional@gmail.com>",
+          "inReplyTo": null,
+          "references": null,
+          "listUnsubscribe": null
+        }
+      },
+      "referenceAi": {
+        "classification": "SCAM",
+        "estimatedRiskScore": 52,
+        "confidence": "MEDIUM"
+      }
     }
   ]
 }

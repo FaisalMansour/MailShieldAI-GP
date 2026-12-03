@@ -200,6 +200,26 @@ export function runDeterministicChecks(
       ),
     );
 
+  // Prize and giveaway bait anywhere; "click this link" only in the subject,
+  // where legitimate mail rarely says it (bodies often say "click here").
+  const prize = combined.match(
+    /\b(free (?:iphone|ipad|macbook|samsung|galaxy|laptop|ps5|playstation|gift(?: card)?|prize|money|cash|reward|vouchers?|tickets?)|you(?:'ve| have)? (?:won|been selected)|claim (?:your|the) (?:prize|reward|gift|money)|lucky (?:draw|winner)|giveaway)\b/i,
+  );
+  const clickLure = subject.match(
+    /\b(click (?:on )?(?:this|the|here|below)(?: (?:url|link))?|open (?:this|the) (?:url|link))\b/i,
+  );
+  const lure = prize ?? clickLure;
+  if (lure)
+    findings.push(
+      finding(
+        "content.prize_or_click_lure",
+        "MEDIUM",
+        "The message dangles a free prize or giveaway, or tells you to click a link, a common scam and phishing lure.",
+        lure[0],
+        lure === clickLure || lure.index! < subject.length ? "subject" : "body",
+      ),
+    );
+
   const hosts = new Set<string>();
   const ips = new Set<string>();
   for (const link of email.links) {

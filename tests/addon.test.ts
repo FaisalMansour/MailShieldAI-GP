@@ -24,6 +24,7 @@ import {
   ADDON_READ_SCOPE,
 } from "../lib/addon/scopes";
 import { parseGmailMetadata } from "../lib/gmail/parser";
+import { panelCard, type PanelReport } from "../lib/addon/cards";
 
 const ENDPOINT = "https://mailshield.example/api/addon";
 const SERVICE_ACCOUNT =
@@ -743,4 +744,36 @@ test("the Phase 0 trace holds names only, never tokens or IDs", async () => {
   assert.equal(trace.action, "deepCheckOn");
   assert.ok(trace.scopes.includes("gmail.addons.current.message.readonly"));
   assert.match(trace.response, /^updateCard:on/);
+});
+
+test("the panel never says safe when the verdict or score points the other way", () => {
+  const headline = (report: Partial<PanelReport>) => {
+    const json = JSON.stringify(
+      panelCard({
+        endpoint: ENDPOINT,
+        reportUrl: null,
+        deepCheck: false,
+        report: {
+          risk: "Low",
+          score: 5,
+          verdict: "Legitimate",
+          findings: [],
+          scope: "Deep check",
+          ...report,
+        },
+      }),
+    );
+    return /<b>([^<]+)<\/b><\/font>/.exec(json)![1];
+  };
+  // The free-iPhone email: LOW 39, but the AI called it a scam.
+  assert.equal(
+    headline({ score: 39, verdict: "Scam", scope: "Headers only" }),
+    "Suspicious",
+  );
+  assert.equal(headline({ score: 30 }), "Probably fine");
+  assert.equal(headline({ scope: "Headers only" }), "No warning signs");
+  assert.equal(headline({}), "Looks safe");
+  assert.equal(headline({ risk: "Medium", score: 48 }), "Suspicious");
+  assert.equal(headline({ risk: "High", score: 88 }), "Likely dangerous");
+  assert.equal(headline({ risk: "Inconclusive" }), "Not sure yet");
 });

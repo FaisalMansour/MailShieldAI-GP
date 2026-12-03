@@ -55,12 +55,6 @@ const COLOR = {
   danger: "#dc2626",
   muted: "#64748b",
 };
-const RISK_COLOR: Record<RiskWord, string> = {
-  Low: COLOR.success,
-  Medium: COLOR.warning,
-  High: COLOR.danger,
-  Inconclusive: COLOR.warning,
-};
 
 type IconName =
   | "risk-low"
@@ -229,51 +223,84 @@ function noticeSection(ui: Ui, notice: Notice | undefined): Section[] {
   ];
 }
 
-const RISK_ICON: Record<RiskWord, IconName> = {
-  Low: "risk-low",
-  Medium: "risk-medium",
-  High: "risk-high",
-  Inconclusive: "risk-inconclusive",
+/** What the AI's verdict calls the email, when it calls it a threat. */
+const THREAT_PHRASE: Record<string, string> = {
+  phishing: "Looks like phishing.",
+  scam: "Looks like a scam.",
+  impersonation: "Looks like impersonation.",
+  "malware related": "Looks like malware.",
+  suspicious: "Looks suspicious.",
 };
 
-const THREAT_WORDS = new Set([
-  "phishing",
-  "scam",
-  "impersonation",
-  "malware",
-  "spam",
-]);
+type Summary = {
+  headline: string;
+  advice: string;
+  color: string;
+  icon: IconName;
+};
 
-/** One plain headline and one line of advice; details stay in the report. */
-function plainSummary(report: PanelReport) {
-  const kind = report.verdict.toLowerCase();
-  const looksLike = THREAT_WORDS.has(kind) ? `Looks like ${kind}. ` : "";
+/**
+ * One plain headline and one line of advice; details stay in the report.
+ * "Looks safe" is said only when nothing points the other way: a threat
+ * verdict, a borderline score or a header-only check never earns it.
+ */
+function plainSummary(report: PanelReport): Summary {
+  const threat = THREAT_PHRASE[report.verdict.toLowerCase()];
+  const looksLike = threat ? `${threat} ` : "";
+  const headersOnly = report.scope === "Headers only";
   switch (report.risk) {
     case "High":
       return {
         headline: "Likely dangerous",
         advice: `${looksLike}Don't click links, open attachments or reply.`,
+        color: COLOR.danger,
+        icon: "risk-high",
       };
     case "Medium":
       return {
-        headline: "Be careful",
-        advice: `${looksLike}Some things look suspicious. Check the sender before you act.`,
+        headline: "Suspicious",
+        advice: `${looksLike}Don't click links or reply until you have checked the sender.`,
+        color: COLOR.warning,
+        icon: "risk-medium",
       };
     case "Inconclusive":
       return {
         headline: "Not sure yet",
         advice:
           "A warning sign was found, but the message itself was not read. Run a deep check before you trust it.",
-      };
-    default:
-      return {
-        headline: "Looks safe",
-        advice:
-          report.scope === "Headers only"
-            ? "No warning signs in the sender details. Still take care with unexpected links."
-            : "No warning signs found.",
+        color: COLOR.warning,
+        icon: "risk-inconclusive",
       };
   }
+  if (threat)
+    return {
+      headline: "Suspicious",
+      advice: `${threat} The evidence is limited, so be careful with links and replies${headersOnly ? ", or run a deep check" : ""}.`,
+      color: COLOR.warning,
+      icon: "risk-medium",
+    };
+  if (report.score >= 25)
+    return {
+      headline: "Probably fine",
+      advice:
+        "No clear warning signs, but stay alert with links and attachments.",
+      color: COLOR.success,
+      icon: "risk-low",
+    };
+  if (headersOnly)
+    return {
+      headline: "No warning signs",
+      advice:
+        "Only the sender details were checked, not the message. Turn on deep check if it seems unexpected.",
+      color: COLOR.success,
+      icon: "risk-low",
+    };
+  return {
+    headline: "Looks safe",
+    advice: "No warning signs found.",
+    color: COLOR.success,
+    icon: "risk-low",
+  };
 }
 
 /** First sentence of a finding, kept short for the side panel. */
@@ -302,13 +329,9 @@ function reportSection(ui: Ui, view: PanelView): Section {
     };
   const summary = plainSummary(report);
   const widgets: Widget[] = [
-    ui.item(
-      RISK_ICON[report.risk],
-      colored(summary.headline, RISK_COLOR[report.risk], true),
-      {
-        bottom: `${report.risk} risk · ${report.score} / 100 · ${report.scope}`,
-      },
-    ),
+    ui.item(summary.icon, colored(summary.headline, summary.color, true), {
+      bottom: `${report.risk} risk · ${report.score} / 100 · ${report.scope}`,
+    }),
     paragraph(escapeText(summary.advice)),
   ];
   const findings = report.findings
